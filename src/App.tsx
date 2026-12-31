@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AndroidDevToolsView, AiPrefillRequest } from './components/AndroidDevToolsView';
 import { CustomizationSuiteView } from './components/CustomizationSuiteView';
-import { AiCustomizationPanel } from './components/AiCustomizationPanel';
+import { AiCustomizationPanel, AiDesignResult } from './components/AiCustomizationPanel';
 import { ProjectWorkspaceView } from './components/ProjectWorkspaceView';
 import { ColorSystemView } from './components/ColorSystemView';
 import { ComponentCatalogView } from './components/ComponentCatalogView';
@@ -213,6 +213,7 @@ export default function App() {
     readStored<string>(ACTIVE_WORKSPACE_STORAGE_KEY, ''),
   );
   const [aiPrefillRequest, setAiPrefillRequest] = useState<AiPrefillRequest | null>(null);
+  const [aiDesign, setAiDesign] = useState<AiDesignResult | null>(null);
   const [snackbarMessage, setSnackbarMessage] = useState<string | null>(null);
   const [historyState, setHistoryState] = useState<StudioHistoryState>(createEmptyHistoryState);
   const [rollbackRecord, setRollbackRecord] = useState<RollbackRecord | null>(() =>
@@ -819,8 +820,8 @@ export default function App() {
 
         <main ref={mainRef} className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
           {activeView === 'customize' && <div className="space-y-5">
-            <AiCustomizationPanel scheme={activeScheme} seedHex={seedHex} isDark={isDark} onApplyTheme={(hex, dark) => { setSeedHex(hex); setIsDark(dark); }} onMessage={triggerSnackbar} />
-            <CustomizationSuiteView scheme={activeScheme} seedHex={seedHex} isDark={isDark} onChangeSeedHex={setSeedHex} onToggleDark={setIsDark} onTriggerSnackbar={triggerSnackbar} />
+            <AiCustomizationPanel scheme={activeScheme} seedHex={seedHex} isDark={isDark} onApplyTheme={(hex, dark) => { setSeedHex(hex); setIsDark(dark); }} onApplyAssets={setAiDesign} onMessage={triggerSnackbar} />
+            <CustomizationSuiteView scheme={activeScheme} seedHex={seedHex} isDark={isDark} onChangeSeedHex={setSeedHex} onToggleDark={setIsDark} onTriggerSnackbar={triggerSnackbar} aiDesign={aiDesign} />
           </div>}
           {activeView === 'components' && (
             <ComponentCatalogView
