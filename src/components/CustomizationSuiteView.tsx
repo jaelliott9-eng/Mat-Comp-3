@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { AiDesignResult } from './AiCustomizationPanel';
 import {
   Smartphone, Palette, LayoutGrid, Shapes, Image as ImageIcon, Keyboard,
   SlidersHorizontal, Download, Sparkles, Cloud, Store, Check, Copy,
@@ -23,9 +24,10 @@ interface Props {
   onChangeSeedHex: (value: string) => void;
   onToggleDark: (value: boolean) => void;
   onTriggerSnackbar: (message: string) => void;
+  aiDesign: AiDesignResult | null;
 }
 
-export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHex, onToggleDark, onTriggerSnackbar }: Props) {
+export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHex, onToggleDark, onTriggerSnackbar, aiDesign }: Props) {
   const [tab, setTab] = useState<SuiteTab>('theme');
   const [widgets, setWidgets] = useState<Widget[]>([
     { id: 'clock', name: 'Clock & Date', kind: 'Clock', color: '#6750A4', size: 'medium' },
@@ -35,6 +37,28 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
   const [wallpaper, setWallpaper] = useState(GRADIENTS[0]);
   const [widgetName, setWidgetName] = useState('Music Player');
   const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    if (!aiDesign) return;
+    if (Array.isArray(aiDesign.widgets)) {
+      const safeWidgets = aiDesign.widgets.slice(0, 8).filter(w => typeof w.name === 'string' && w.name.trim()).map((w, i) => ({
+        id: 'ai-widget-' + Date.now() + '-' + i,
+        name: String(w.name).slice(0, 50),
+        kind: String(w.kind || 'Custom').slice(0, 24),
+        size: (['small', 'medium', 'large'].includes(String(w.size)) ? w.size : 'medium') as Widget['size'],
+        color: /^#[0-9a-fA-F]{6}$/.test(String(w.color)) ? String(w.color) : seedHex,
+      }));
+      if (safeWidgets.length) setWidgets(safeWidgets);
+    }
+    if (Array.isArray(aiDesign.icons)) {
+      const safeIcons = aiDesign.icons.filter(name => ICONS.includes(name)).slice(0, 12);
+      if (safeIcons.length) setSelectedIcons(safeIcons);
+    }
+    const w = aiDesign.wallpaper;
+    if (w?.name && w.start && w.end && /^#[0-9a-fA-F]{6}$/.test(w.start) && /^#[0-9a-fA-F]{6}$/.test(w.end)) {
+      setWallpaper([w.name.slice(0, 32), w.start, w.end]);
+    }
+  }, [aiDesign, seedHex]);
 
   const nav: { id: SuiteTab; label: string; icon: typeof Palette }[] = [
     { id: 'theme', label: 'Theme Lab', icon: Palette },
