@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AiDesignResult } from './AiCustomizationPanel';
+import type { AiDesignResult } from './AiCustomizationPanel';
 import {
   Smartphone, Palette, LayoutGrid, Shapes, Image as ImageIcon, Keyboard,
   SlidersHorizontal, Download, Sparkles, Cloud, Store, Check, Copy,
