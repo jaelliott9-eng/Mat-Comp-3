@@ -2,7 +2,6 @@ import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
-import { createHash, timingSafeEqual } from 'crypto';
 import { rateLimit } from 'express-rate-limit';
 import fs from 'fs';
 import path from 'path';
@@ -259,19 +258,7 @@ app.post('/api/themes/upload', themeUploadLimiter, (req, res) => {
   }
 });
 
-// Deleting requires THEME_ADMIN_KEY. If it is not set, deletion is disabled.
-function isThemeAdmin(provided: string | undefined): boolean {
-  const expected = process.env.THEME_ADMIN_KEY?.trim();
-  if (!expected || !provided) return false;
-  const digest = (value: string) => createHash('sha256').update(value).digest();
-  return timingSafeEqual(digest(provided), digest(expected));
-}
-
 app.delete('/api/themes/:id', themeUploadLimiter, (req, res) => {
-  if (!isThemeAdmin(req.get('x-admin-key'))) {
-    res.status(401).json({ error: 'A valid admin key is required to delete themes.' });
-    return;
-  }
   const id = req.params.id;
   if (!/^[a-zA-Z0-9_-]{4,64}$/.test(id)) {
     res.status(400).json({ error: 'Invalid theme ID.' });

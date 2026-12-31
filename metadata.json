@@ -1,0 +1,6 @@
+{
+  "name": "Compose Material 3 Studio",
+  "description": "Interactive Jetpack Compose Material 3 component catalog, dynamic tonal theme generator, Material You grid & widget customizer, customizable Android lock screen clock faces, and Android Dev Tools.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
