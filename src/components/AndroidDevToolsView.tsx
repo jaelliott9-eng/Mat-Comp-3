@@ -136,9 +136,7 @@ export function AndroidDevToolsView({
       if (parsed.ok && parsed.data?.ok) {
         setAiError(null);
         setServerCheckStatus(
-          parsed.data.aiConfigured
-            ? 'Connected! AI Helper is ready to use.'
-            : 'Server connected, but AI is not configured on that server yet.',
+          'Server connected. Add and test your provider API key in AI Provider Setup to use AI.',
         );
         onTriggerSnackbar('Server URL saved & connected');
       } else {
