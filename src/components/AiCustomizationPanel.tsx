@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { M3ColorScheme } from '../utils/m3Color';
 type Provider = 'openai' | 'gemini' | 'anthropic';
-export interface AiDesignResult { name?: string; seedHex?: string; isDark?: boolean; rationale?: string; wallpaper?: { name?: string; start?: string; end?: string }; widgets?: Array<{ name?: string; kind?: string; size?: string; color?: string }>; icons?: string[]; }\ninterface Props { scheme: M3ColorScheme; seedHex: string; isDark: boolean; onApplyTheme: (hex: string, dark: boolean) => void; onApplyAssets: (design: AiDesignResult) => void; onMessage: (message: string) => void; }
+export interface AiDesignResult { name?: string; seedHex?: string; isDark?: boolean; rationale?: string; wallpaper?: { name?: string; start?: string; end?: string }; widgets?: Array<{ name?: string; kind?: string; size?: string; color?: string }>; icons?: string[]; }
+interface Props { scheme: M3ColorScheme; seedHex: string; isDark: boolean; onApplyTheme: (hex: string, dark: boolean) => void; onApplyAssets: (design: AiDesignResult) => void; onMessage: (message: string) => void; }
 const MODELS: Record<Provider, string[]> = { openai: ['gpt-4.1-mini','gpt-4.1','gpt-4o-mini'], gemini: ['gemini-2.5-flash','gemini-2.5-pro','gemini-2.0-flash'], anthropic: ['claude-3-5-haiku-latest','claude-3-7-sonnet-latest'] };
 export function AiCustomizationPanel({ scheme, seedHex, isDark, onApplyTheme, onApplyAssets, onMessage }: Props) {
  const [provider,setProvider]=useState<Provider>('openai'); const [model,setModel]=useState(MODELS.openai[0]); const [apiKey,setApiKey]=useState(''); const [prompt,setPrompt]=useState('Create a cohesive AMOLED Galaxy theme with teal accents, coordinated widgets, icon concepts, and wallpaper.'); const [busy,setBusy]=useState(false); const [result,setResult]=useState(''); const [showKey,setShowKey]=useState(false);
