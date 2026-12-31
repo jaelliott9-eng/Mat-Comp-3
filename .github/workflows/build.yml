@@ -107,6 +107,7 @@ jobs:
           unzip -q "Comp-mat-3-3a9808a7da6d34ed950e20b139d5ebb160e0cf42.zip" -d /tmp/matcomp-source
           SOURCE_DIR="$(find /tmp/matcomp-source -mindepth 1 -maxdepth 1 -type d | head -n 1)"
           test -f "$SOURCE_DIR/package.json"
+          rm -rf "$SOURCE_DIR/.github"
           cp -a "$SOURCE_DIR/." .
       - name: Commit expanded application source
         shell: bash
