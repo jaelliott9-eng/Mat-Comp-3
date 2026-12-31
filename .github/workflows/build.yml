@@ -1,0 +1,52 @@
+name: Build and verify Material 3 Studio
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Extract application source archive
+        shell: bash
+        run: |
+          ARCHIVE="Comp-mat-3-3a9808a7da6d34ed950e20b139d5ebb160e0cf42.zip"
+          test -f "$ARCHIVE"
+          mkdir -p /tmp/matcomp-source
+          unzip -q "$ARCHIVE" -d /tmp/matcomp-source
+          SOURCE_DIR="$(find /tmp/matcomp-source -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          test -f "$SOURCE_DIR/package.json"
+          cp -a "$SOURCE_DIR/." "$GITHUB_WORKSPACE/"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript check
+        run: npm run lint
+
+      - name: Production web build
+        run: npm run build
+
+      - name: Upload production build
+        uses: actions/upload-artifact@v4
+        with:
+          name: material-3-studio-web-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
