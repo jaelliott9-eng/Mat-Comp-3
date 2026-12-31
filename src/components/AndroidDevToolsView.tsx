@@ -103,12 +103,6 @@ export function AndroidDevToolsView({
     () => isNativeCapacitorWebView() && !resolveApiBaseUrl(),
   );
   const [serverCheckStatus, setServerCheckStatus] = useState<string | null>(null);
-  const [aiProvider, setAiProvider] = useState<'openai' | 'gemini'>('openai');
-  const [aiModel, setAiModel] = useState('gpt-6-luna');
-  const [aiApiKey, setAiApiKey] = useState('');
-  const [aiKeyVerified, setAiKeyVerified] = useState(false);
-  const [aiKeyStatus, setAiKeyStatus] = useState<string | null>(null);
-  const [testingAiKey, setTestingAiKey] = useState(false);
   const [checkingServer, setCheckingServer] = useState(false);
   const [autoWeatherCycle, setAutoWeatherCycle] = useState(false);
   const [liveWeather, setLiveWeather] = useState<LiveWeatherSyncResult | null>(null);
@@ -136,7 +130,9 @@ export function AndroidDevToolsView({
       if (parsed.ok && parsed.data?.ok) {
         setAiError(null);
         setServerCheckStatus(
-          'Server connected. Add and test your provider API key in AI Provider Setup to use AI.',
+          parsed.data.aiConfigured
+            ? 'Connected! AI Helper is ready to use.'
+            : 'Server connected, but AI is not configured on that server yet.',
         );
         onTriggerSnackbar('Server URL saved & connected');
       } else {
@@ -194,50 +190,51 @@ export function AndroidDevToolsView({
     window.setTimeout(() => setCopiedId(null), 1800);
   };
 
-  const handleTestAiKey = async () => {
-    if (!aiApiKey.trim()) { setAiKeyStatus('Enter your API key first.'); return; }
-    setTestingAiKey(true); setAiKeyVerified(false); setAiKeyStatus('Testing API key...');
-    try {
-      const res = await fetch(buildApiUrl('/api/ai/test', resolveApiBaseUrl()), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: aiProvider, apiKey: aiApiKey.trim() }),
-        signal: AbortSignal.timeout(15000),
-      });
-      const parsed = await readJsonSafely<{ ok?: boolean; message?: string; error?: string }>(res);
-      if (res.ok && parsed.data?.ok) { setAiKeyVerified(true); setAiKeyStatus(parsed.data.message ?? 'API key verified.'); }
-      else setAiKeyStatus(parsed.data?.error ?? `Connection test failed (HTTP ${res.status}).`);
-    } catch { setAiKeyStatus('Could not reach the server. Check the Studio Server URL and try again.'); }
-    finally { setTestingAiKey(false); }
-  };
-
   const handleRunAiHelper = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!aiPrompt.trim() || aiLoading) return;
     const apiBase = resolveApiBaseUrl();
     const isNative = isNativeCapacitorWebView();
-    if (isNative && !apiBase) { setAiError(formatAiFetchError(null, true, '')); return; }
-    if (!aiApiKey.trim() || !aiKeyVerified) {
-      setAiError('Open AI Provider Setup, enter your API key, and test the connection first.');
-      setAiKeyStatus('API key setup is required before using AI.');
+    if (isNative && !apiBase) {
+      setAiError(formatAiFetchError(null, true, ''));
       return;
     }
-    setAiLoading(true); setAiError(null);
+
+    setAiLoading(true);
+    setAiError(null);
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 90000);
     try {
       const res = await fetch(buildApiUrl('/api/ai/build-helper', apiBase), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
-          provider: aiProvider, apiKey: aiApiKey.trim(), model: aiModel, mode: aiMode, prompt: aiPrompt,
-          themeContext: { seedHex, isDark, shapeStyle, contrastLevel, packageName: gradleConfig.packageName },
+          mode: aiMode,
+          prompt: aiPrompt,
+          themeContext: {
+            seedHex,
+            isDark,
+            shapeStyle,
+            contrastLevel,
+            packageName: gradleConfig.packageName,
+          },
         }),
       });
       const parsed = await readJsonSafely<{ text?: string; error?: string }>(res);
-      if (!parsed.ok) setAiError(formatApiHttpError(parsed.status, parsed.data?.error));
-      else if (!parsed.data) setAiError('AI server returned an unexpected non-JSON response. Please try again.');
-      else setAiResponse(parsed.data.text ?? '');
-    } catch (err) { setAiError(formatAiFetchError(err, isNative, apiBase)); }
-    finally { window.clearTimeout(timeoutId); setAiLoading(false); }
+      if (!parsed.ok) {
+        setAiError(formatApiHttpError(parsed.status, parsed.data?.error));
+      } else if (!parsed.data) {
+        setAiError('AI server returned an unexpected non-JSON response. Please try again.');
+      } else {
+        setAiResponse(parsed.data.text ?? '');
+      }
+    } catch (err) {
+      setAiError(formatAiFetchError(err, isNative, apiBase));
+    } finally {
+      window.clearTimeout(timeoutId);
+      setAiLoading(false);
+    }
   };
 
   return (
@@ -313,33 +310,6 @@ export function AndroidDevToolsView({
           </div>
         </div>
 
-
-        <div className="rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-950 p-3.5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">AI Provider Setup</h3>
-              <p className="text-[11px] text-neutral-500 dark:text-neutral-400">Connect your own provider API key. The key stays only in this open app session.</p></div>
-            {aiKeyVerified && <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">Connection verified</span>}
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <label className="text-[11px] text-neutral-600 dark:text-neutral-300 space-y-1"><span className="block">AI Provider</span>
-              <select value={aiProvider} onChange={(e) => { const next=e.target.value as 'openai'|'gemini'; setAiProvider(next); setAiModel(next==='openai'?'gpt-6-luna':'gemini-3.8-flash'); setAiKeyVerified(false); setAiKeyStatus(null); }} className="w-full h-9 px-2.5 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs">
-                <option value="openai">OpenAI</option><option value="gemini">Google Gemini</option>
-              </select>
-            </label>
-            <label className="text-[11px] text-neutral-600 dark:text-neutral-300 space-y-1"><span className="block">Model</span>
-              <select value={aiModel} onChange={(e)=>setAiModel(e.target.value)} className="w-full h-9 px-2.5 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs">
-                {aiProvider==='openai'?<><option value="gpt-6-luna">GPT-6 Luna (lower cost)</option><option value="gpt-6-sol">GPT-6 Sol</option></>:<><option value="gemini-3.8-flash">Gemini 3.8 Flash</option><option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite</option></>}
-              </select>
-            </label>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <input type="password" autoComplete="off" value={aiApiKey} onChange={(e)=>{setAiApiKey(e.target.value);setAiKeyVerified(false);setAiKeyStatus(null);}} placeholder={aiProvider==='openai'?'Paste OpenAI API key':'Paste Gemini API key'} aria-label="AI provider API key" className="flex-1 min-w-[190px] h-9 px-3 text-xs font-mono rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100"/>
-            <button type="button" disabled={testingAiKey||!aiApiKey.trim()} onClick={handleTestAiKey} className="h-9 px-3.5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50" style={{backgroundColor:scheme.primary,color:scheme.onPrimary}}>{testingAiKey?'Testing...':'Test Connection'}</button>
-            <button type="button" onClick={()=>{setAiApiKey('');setAiKeyVerified(false);setAiKeyStatus('API key cleared from this app session.');setAiError(null);}} className="h-9 px-3 rounded-lg text-xs font-medium border border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300">Clear</button>
-          </div>
-          {aiKeyStatus&&<p className="text-[11px] text-neutral-600 dark:text-neutral-300">{aiKeyStatus}</p>}
-          <p className="text-[10px] leading-relaxed text-neutral-500 dark:text-neutral-400">Your key is sent over HTTPS to the Studio backend for each request. It is not saved to local storage or Render. API usage is billed by your selected provider.</p>
-        </div>
         <form onSubmit={handleRunAiHelper} className="space-y-3">
           {(() => {
             const seasonMeta = resolveSeasonalMeta(aiBoxSeason);

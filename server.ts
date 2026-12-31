@@ -1,3 +1,4 @@
+import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
@@ -65,106 +66,79 @@ const aiBuildLimiter = rateLimit({
   message: { error: 'Too many AI requests. Please try again later.' },
 });
 
-const AI_MODELS = {
-  openai: new Set(['gpt-6-luna', 'gpt-6-sol']),
-  gemini: new Set(['gemini-3.8-flash', 'gemini-3.5-flash-lite']),
-} as const;
-type AiProvider = keyof typeof AI_MODELS;
-function validProvider(value: unknown): value is AiProvider {
-  return value === 'openai' || value === 'gemini';
-}
-function safeProviderError(provider: AiProvider, status: number): string {
-  if (status === 401 || status === 403) return `${provider === 'openai' ? 'OpenAI' : 'Gemini'} rejected this API key. Check that it is correct and active.`;
-  if (status === 429) return 'The provider rate limit or quota was reached. Check your API usage and billing.';
-  if (status === 404) return 'The selected AI model is unavailable for this API key. Try another listed model.';
-  return 'The AI provider could not complete the request. Please try again.';
-}
-
-app.post('/api/ai/test', aiBuildLimiter, async (req, res) => {
-  const { provider, apiKey } = req.body ?? {};
-  if (!validProvider(provider) || typeof apiKey !== 'string' || apiKey.trim().length < 12 || apiKey.length > 512) {
-    res.status(400).json({ error: 'Choose a provider and enter a valid API key.' });
-    return;
-  }
-  try {
-    const endpoint = provider === 'openai' ? 'https://api.openai.com/v1/models' : 'https://generativelanguage.googleapis.com/v1beta/models';
-    const response = await fetch(endpoint, {
-      headers: provider === 'openai' ? { Authorization: `Bearer ${apiKey.trim()}` } : { 'x-goog-api-key': apiKey.trim() },
-      signal: AbortSignal.timeout(12000),
-    });
-    if (!response.ok) {
-      res.status(response.status === 429 ? 429 : 400).json({ error: safeProviderError(provider, response.status) });
-      return;
-    }
-    res.json({ ok: true, provider, message: `${provider === 'openai' ? 'OpenAI' : 'Google Gemini'} API key verified.` });
-  } catch {
-    res.status(502).json({ error: 'Could not reach the AI provider. Check your connection and try again.' });
-  }
-});
-
 app.post('/api/ai/build-helper', aiBuildLimiter, async (req, res) => {
-  const { provider, apiKey, model, mode, prompt, themeContext } = (req.body ?? {}) as {
-    provider?: unknown; apiKey?: unknown; model?: unknown; mode?: string; prompt?: string;
-    themeContext?: { seedHex?: string; isDark?: boolean; shapeStyle?: string; contrastLevel?: string; packageName?: string };
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    res.status(503).json({
+      error: 'GEMINI_API_KEY is not configured in environment secrets.',
+    });
+    return;
+  }
+
+  const { mode, prompt, themeContext } = (req.body ?? {}) as {
+    mode?: string;
+    prompt?: string;
+    themeContext?: {
+      seedHex?: string;
+      isDark?: boolean;
+      shapeStyle?: string;
+      contrastLevel?: string;
+      packageName?: string;
+    };
   };
-  if (!validProvider(provider) || typeof apiKey !== 'string' || apiKey.trim().length < 12 || apiKey.length > 512) {
-    res.status(400).json({ error: 'Open AI Provider Setup and enter your API key before running the helper.' });
+
+  if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
+    res.status(400).json({ error: 'Prompt is required.' });
     return;
   }
-  if (typeof model !== 'string' || !AI_MODELS[provider].has(model as never)) {
-    res.status(400).json({ error: 'Choose a supported AI model.' });
-    return;
-  }
-  if (!prompt || typeof prompt !== 'string' || !prompt.trim() || prompt.length > 20000) {
-    res.status(400).json({ error: 'Prompt is required and must be under 20,000 characters.' });
-    return;
-  }
+
   const systemGuide =
     mode === 'gradle-debug'
       ? 'You are a senior Android Gradle & Jetpack Compose build engineer. Diagnose dependency, Kotlin compiler, Compose BOM, and Version Catalog issues concisely with copyable build.gradle.kts or libs.versions.toml fixes.'
       : mode === 'a11y-audit'
         ? 'You are an Android Material 3 Accessibility specialist. Audit @Composable code for 48.dp touch targets, WCAG contrast, semantic contentDescription, and MaterialTheme.colorScheme token usage.'
         : 'You are a senior Jetpack Compose Material 3 engineer. Generate clean, idiomatic @Composable Kotlin code honoring MaterialTheme.colorScheme, MaterialTheme.typography, and MaterialTheme.shapes.';
+
   const contextSummary = themeContext
     ? `\nActive Studio Theme: seedHex=${themeContext.seedHex || '#6750A4'}, dark=${Boolean(themeContext.isDark)}, shape=${themeContext.shapeStyle || 'standard'}, contrast=${themeContext.contrastLevel || 'standard'}, package=${themeContext.packageName || 'com.studio.m3.app'}`
     : '';
+
   try {
-    let generatedText = '';
-    if (provider === 'openai') {
-      const response = await fetch('https://api.openai.com/v1/responses', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey.trim()}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, instructions: `${systemGuide}${contextSummary}`, input: prompt.trim(), store: false }),
-        signal: AbortSignal.timeout(85000),
-      });
-      if (!response.ok) {
-        res.status(response.status === 429 ? 429 : 502).json({ error: safeProviderError(provider, response.status) });
-        return;
-      }
-      const data = await response.json() as { output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string }> }> };
-      generatedText = data.output_text || data.output?.flatMap((item) => item.content ?? [])
-        .filter((item) => item.type === 'output_text' && item.text).map((item) => item.text).join('\n') || '';
-    } else {
-      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'x-goog-api-key': apiKey.trim(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: `${systemGuide}${contextSummary}` }] },
-          contents: [{ role: 'user', parts: [{ text: prompt.trim() }] }],
-          generationConfig: { temperature: 0.4 },
-        }),
-        signal: AbortSignal.timeout(85000),
-      });
-      if (!response.ok) {
-        res.status(response.status === 429 ? 429 : 502).json({ error: safeProviderError(provider, response.status) });
-        return;
-      }
-      const data = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-      generatedText = data.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('') ?? '';
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      system_instruction: `${systemGuide}${contextSummary}`,
+      input: prompt.trim(),
+      generation_config: { thinking_level: 'low' },
+      store: false,
+    });
+
+    res.json({
+      text: interaction.output_text ?? 'No response text generated.',
+      model: 'gemini-helium',
+    });
+  } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : 'Gemini request failed.';
+    const lower = rawMsg.toLowerCase();
+    let status = 502;
+    let userMsg = rawMsg;
+
+    if (lower.includes('api_key_invalid') || lower.includes('permission_denied') || lower.includes('403')) {
+      status = 403;
+      userMsg = 'Please verify your Gemini API key in Settings > Secrets.';
+    } else if (lower.includes('resource_exhausted') || lower.includes('429')) {
+      status = 429;
+      userMsg = 'AI quota temporarily exceeded. Please wait a moment or check your billing-enabled key in Settings > Secrets.';
+    } else if (lower.includes('not_found') || lower.includes('404')) {
+      status = 404;
+      userMsg = 'The configured AI model was not found.';
     }
-    res.json({ text: generatedText || 'No response text generated.', model, provider });
-  } catch {
-    res.status(502).json({ error: 'The AI provider timed out or could not be reached. Please try again.' });
+
+    res.status(status).json({ error: userMsg });
   }
 });
 
