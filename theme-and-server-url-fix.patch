@@ -1,0 +1,150 @@
+diff -ru ../../orig/.env.example ./.env.example
+--- a/.env.example	2026-12-31 08:59:47.710011259 +0000
++++ b/.env.example	2026-12-31 08:59:56.694185769 +0000
+@@ -10,3 +10,6 @@
+ 
+ # ALLOWED_ORIGINS: Optional comma-separated extra CORS origins.
+ # ALLOWED_ORIGINS="https://your-custom-domain.example.com"
++
++# THEME_ADMIN_KEY: Required to delete uploaded themes. Deletion is disabled if unset.
++# THEME_ADMIN_KEY="choose-a-long-random-value"
+diff -ru ../../orig/server.ts ./server.ts
+--- a/server.ts	2026-12-31 08:59:47.714665706 +0000
++++ b/server.ts	2026-12-31 08:59:56.694185769 +0000
+@@ -2,6 +2,7 @@
+ import dotenv from 'dotenv';
+ import express from 'express';
+ import cors from 'cors';
++import { createHash, timingSafeEqual } from 'crypto';
+ import { rateLimit } from 'express-rate-limit';
+ import fs from 'fs';
+ import path from 'path';
+@@ -258,7 +259,19 @@
+   }
+ });
+ 
++// Deleting requires THEME_ADMIN_KEY. If it is not set, deletion is disabled.
++function isThemeAdmin(provided: string | undefined): boolean {
++  const expected = process.env.THEME_ADMIN_KEY?.trim();
++  if (!expected || !provided) return false;
++  const digest = (value: string) => createHash('sha256').update(value).digest();
++  return timingSafeEqual(digest(provided), digest(expected));
++}
++
+ app.delete('/api/themes/:id', themeUploadLimiter, (req, res) => {
++  if (!isThemeAdmin(req.get('x-admin-key'))) {
++    res.status(401).json({ error: 'A valid admin key is required to delete themes.' });
++    return;
++  }
+   const id = req.params.id;
+   if (!/^[a-zA-Z0-9_-]{4,64}$/.test(id)) {
+     res.status(400).json({ error: 'Invalid theme ID.' });
+diff -ru ../../orig/src/components/LiveWeatherSyncBar.tsx ./src/components/LiveWeatherSyncBar.tsx
+--- a/src/components/LiveWeatherSyncBar.tsx	2026-12-31 08:59:47.724455175 +0000
++++ b/src/components/LiveWeatherSyncBar.tsx	2026-12-31 08:59:56.693961528 +0000
+@@ -5,6 +5,7 @@
+   LiveWeatherSyncResult,
+   generateWeatherStateKotlin,
+ } from '../utils/liveWeatherAndDevices';
++import { buildApiUrl } from '../utils/apiBase';
+ 
+ interface LiveWeatherSyncBarProps {
+   scheme: M3ColorScheme;
+@@ -34,7 +35,7 @@
+     setLoading(true);
+     setErrorMsg(null);
+     try {
+-      const res = await fetch(`${(import.meta.env.VITE_API_BASE_URL || '') }/api/weather/live?city=${encodeURIComponent(clean)}`);
++      const res = await fetch(buildApiUrl(`/api/weather/live?city=${encodeURIComponent(clean)}`));
+       const data = (await res.json()) as LiveWeatherSyncResult & { error?: string };
+       if (!res.ok) {
+         setErrorMsg(data.error || 'Failed to sync city weather.');
+diff -ru ../../orig/src/components/ThemeUploadHubSection.tsx ./src/components/ThemeUploadHubSection.tsx
+--- a/src/components/ThemeUploadHubSection.tsx	2026-12-31 08:59:47.727072086 +0000
++++ b/src/components/ThemeUploadHubSection.tsx	2026-12-31 09:00:01.563672966 +0000
+@@ -13,6 +13,7 @@
+   UploadedThemeRecord,
+   parseUploadedThemeFileJson,
+ } from '../utils/studioExpansion';
++import { buildApiUrl } from '../utils/apiBase';
+ 
+ const AUTO_UPLOAD_KEY = 'm3studio.autoUploadThemes.v1';
+ 
+@@ -59,12 +60,12 @@
+   const [copiedId, setCopiedId] = useState<string | null>(null);
+   const [error, setError] = useState<string | null>(null);
+   const lastAutoSigRef = useRef<string>('');
+-  const apiBase = import.meta.env.VITE_API_BASE_URL || '';
++  const [adminKey, setAdminKey] = useState('');
+ 
+   const fetchThemes = useCallback(async () => {
+     setLoading(true);
+     try {
+-      const res = await fetch(`${apiBase}/api/themes/library`);
++      const res = await fetch(buildApiUrl('/api/themes/library'));
+       if (!res.ok) return;
+       const data = (await res.json()) as { themes?: UploadedThemeRecord[] };
+       if (Array.isArray(data.themes)) setThemes(data.themes);
+@@ -73,7 +74,7 @@
+     } finally {
+       setLoading(false);
+     }
+-  }, [apiBase]);
++  }, []);
+ 
+   useEffect(() => {
+     void fetchThemes();
+@@ -93,7 +94,7 @@
+       setUploading(true);
+       setError(null);
+       try {
+-        const res = await fetch(`${apiBase}/api/themes/upload`, {
++        const res = await fetch(buildApiUrl('/api/themes/upload'), {
+           method: 'POST',
+           headers: { 'Content-Type': 'application/json' },
+           body: JSON.stringify(payload),
+@@ -116,7 +117,7 @@
+         setUploading(false);
+       }
+     },
+-    [apiBase, onTriggerSnackbar],
++    [onTriggerSnackbar],
+   );
+ 
+   // Automatic debounced upload whenever active theme changes and Auto-Upload is enabled
+@@ -194,10 +195,16 @@
+ 
+   const handleDelete = async (id: string) => {
+     try {
+-      const res = await fetch(`${apiBase}/api/themes/${encodeURIComponent(id)}`, {
++      const res = await fetch(buildApiUrl(`/api/themes/${encodeURIComponent(id)}`), {
+         method: 'DELETE',
++        headers: { 'x-admin-key': adminKey.trim() },
+       });
+-      if (!res.ok) return;
++      if (!res.ok) {
++        const body = (await res.json().catch(() => ({}))) as { error?: string };
++        setError(body.error || 'Failed to remove theme.');
++        return;
++      }
++      setError(null);
+       const data = (await res.json()) as { themes?: UploadedThemeRecord[] };
+       if (Array.isArray(data.themes)) setThemes(data.themes);
+       onTriggerSnackbar('Removed theme from library');
+@@ -297,6 +304,16 @@
+         </p>
+       )}
+ 
++      <input
++        type="password"
++        value={adminKey}
++        onChange={(e) => setAdminKey(e.target.value)}
++        aria-label="Theme admin key"
++        placeholder="Admin key (only needed to delete)"
++        autoComplete="off"
++        className="w-full md:w-80 h-9 px-3 text-xs rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-950"
++      />
++
+       {/* Feed */}
+       <div className="space-y-2 pt-2 border-t border-neutral-200 dark:border-neutral-800">
+         <div className="flex items-center justify-between text-xs">
