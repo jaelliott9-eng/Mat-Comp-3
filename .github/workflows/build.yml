@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   web-build:
@@ -89,3 +89,34 @@ jobs:
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+  publish-source-tree:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feature/')
+    needs: [web-build, android-apk]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Expand project archive into repository
+        shell: bash
+        run: |
+          mkdir -p /tmp/matcomp-source
+          unzip -q "Comp-mat-3-3a9808a7da6d34ed950e20b139d5ebb160e0cf42.zip" -d /tmp/matcomp-source
+          SOURCE_DIR="$(find /tmp/matcomp-source -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          test -f "$SOURCE_DIR/package.json"
+          cp -a "$SOURCE_DIR/." .
+      - name: Commit expanded application source
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Application source is already expanded."
+          else
+            git commit -m "Expand complete application source tree [skip ci]"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
