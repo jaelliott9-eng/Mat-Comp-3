@@ -142,6 +142,84 @@ app.post('/api/ai/build-helper', aiBuildLimiter, async (req, res) => {
   }
 });
 
+
+/* Provider-neutral customization AI. User keys are request-scoped and never persisted. */
+const customizationAiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 12,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'AI generation limit reached. Please wait and try again.' },
+});
+
+app.post('/api/ai/customize', customizationAiLimiter, async (req, res) => {
+  const body = (req.body ?? {}) as {
+    provider?: string; apiKey?: string; model?: string; prompt?: string; task?: string;
+  };
+  const provider = body.provider;
+  const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+  const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+  const allowedProviders = ['openai', 'gemini', 'anthropic'];
+  if (!provider || !allowedProviders.includes(provider)) {
+    res.status(400).json({ error: 'Choose OpenAI, Gemini, or Anthropic.' }); return;
+  }
+  if (!apiKey || apiKey.length > 500) {
+    res.status(400).json({ error: 'Enter a valid provider API key.' }); return;
+  }
+  if (!prompt || prompt.length > 8000) {
+    res.status(400).json({ error: 'Prompt must be between 1 and 8,000 characters.' }); return;
+  }
+
+  const defaults: Record<string, string> = {
+    openai: 'gpt-4.1-mini',
+    gemini: 'gemini-2.5-flash',
+    anthropic: 'claude-3-5-haiku-latest',
+  };
+  const model = typeof body.model === 'string' && /^[a-zA-Z0-9._:-]{1,100}$/.test(body.model)
+    ? body.model : defaults[provider];
+
+  try {
+    let text = '';
+    if (provider === 'openai') {
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST', signal: AbortSignal.timeout(45000),
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, messages: [
+          { role: 'system', content: 'You are an expert Samsung Galaxy and Material 3 theme designer. Return only valid JSON matching the requested schema. No markdown fences.' },
+          { role: 'user', content: prompt },
+        ], response_format: { type: 'json_object' } }),
+      });
+      const data = await response.json() as any;
+      if (!response.ok) throw new Error(data.error?.message || `OpenAI request failed (${response.status}).`);
+      text = data.choices?.[0]?.message?.content || '';
+    } else if (provider === 'gemini') {
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST', signal: AbortSignal.timeout(45000),
+        headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: 'You are an expert Samsung Galaxy and Material 3 theme designer. Return only valid JSON matching the requested schema. No markdown fences.' }] }, contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.7 } }),
+      });
+      const data = await response.json() as any;
+      if (!response.ok) throw new Error(data.error?.message || `Gemini request failed (${response.status}).`);
+      text = data.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || '';
+    } else {
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST', signal: AbortSignal.timeout(45000),
+        headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, max_tokens: 1800, system: 'You are an expert Samsung Galaxy and Material 3 theme designer. Return only valid JSON matching the requested schema. No markdown fences.', messages: [{ role: 'user', content: prompt }] }),
+      });
+      const data = await response.json() as any;
+      if (!response.ok) throw new Error(data.error?.message || `Anthropic request failed (${response.status}).`);
+      text = data.content?.filter((p: any) => p.type === 'text').map((p: any) => p.text).join('') || '';
+    }
+    if (!text) throw new Error('The AI provider returned an empty response.');
+    res.json({ text, provider, model });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'AI provider request failed.';
+    const status = /429|quota|rate.?limit/i.test(message) ? 429 : /401|403|api.?key|unauthorized|invalid.*key/i.test(message) ? 401 : 502;
+    res.status(status).json({ error: message.slice(0, 500) });
+  }
+});
+
 app.get('/api/weather/live', async (req, res) => {
   const rawCity = typeof req.query.city === 'string' ? req.query.city.trim() : '';
   if (!rawCity || rawCity.length > 80) {
