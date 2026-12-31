@@ -1,7 +1,7 @@
 import { BookOpen, HelpCircle, Moon, Redo2, Search, Smartphone, Sparkles, Sun, Code2, Undo2 } from 'lucide-react';
 import { M3ColorScheme } from '../utils/m3Color';
 
-export type StudioView = 'components' | 'colors' | 'typography' | 'preview' | 'devtools' | 'workspace';
+export type StudioView = 'components' | 'colors' | 'typography' | 'preview' | 'devtools' | 'workspace' | 'customize';
 
 interface TopBarProps {
   activeView: StudioView;
@@ -26,6 +26,7 @@ const NAV_ITEMS: { id: StudioView; label: string }[] = [
   { id: 'preview', label: 'Live App' },
   { id: 'devtools', label: 'Dev Tools & AI' },
   { id: 'workspace', label: 'Project Workspace' },
+  { id: 'customize', label: 'Galaxy Design Studio' },
 ];
 
 export function TopBar({
