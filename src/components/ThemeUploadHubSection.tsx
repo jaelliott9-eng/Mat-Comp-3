@@ -13,7 +13,6 @@ import {
   UploadedThemeRecord,
   parseUploadedThemeFileJson,
 } from '../utils/studioExpansion';
-import { buildApiUrl } from '../utils/apiBase';
 
 const AUTO_UPLOAD_KEY = 'm3studio.autoUploadThemes.v1';
 
@@ -60,12 +59,12 @@ export function ThemeUploadHubSection({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastAutoSigRef = useRef<string>('');
-  const [adminKey, setAdminKey] = useState('');
+  const apiBase = import.meta.env.VITE_API_BASE_URL || '';
 
   const fetchThemes = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(buildApiUrl('/api/themes/library'));
+      const res = await fetch(`${apiBase}/api/themes/library`);
       if (!res.ok) return;
       const data = (await res.json()) as { themes?: UploadedThemeRecord[] };
       if (Array.isArray(data.themes)) setThemes(data.themes);
@@ -74,7 +73,7 @@ export function ThemeUploadHubSection({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [apiBase]);
 
   useEffect(() => {
     void fetchThemes();
@@ -94,7 +93,7 @@ export function ThemeUploadHubSection({
       setUploading(true);
       setError(null);
       try {
-        const res = await fetch(buildApiUrl('/api/themes/upload'), {
+        const res = await fetch(`${apiBase}/api/themes/upload`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
@@ -117,7 +116,7 @@ export function ThemeUploadHubSection({
         setUploading(false);
       }
     },
-    [onTriggerSnackbar],
+    [apiBase, onTriggerSnackbar],
   );
 
   // Automatic debounced upload whenever active theme changes and Auto-Upload is enabled
@@ -195,16 +194,10 @@ export function ThemeUploadHubSection({
 
   const handleDelete = async (id: string) => {
     try {
-      const res = await fetch(buildApiUrl(`/api/themes/${encodeURIComponent(id)}`), {
+      const res = await fetch(`${apiBase}/api/themes/${encodeURIComponent(id)}`, {
         method: 'DELETE',
-        headers: { 'x-admin-key': adminKey.trim() },
       });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        setError(body.error || 'Failed to remove theme.');
-        return;
-      }
-      setError(null);
+      if (!res.ok) return;
       const data = (await res.json()) as { themes?: UploadedThemeRecord[] };
       if (Array.isArray(data.themes)) setThemes(data.themes);
       onTriggerSnackbar('Removed theme from library');
@@ -303,16 +296,6 @@ export function ThemeUploadHubSection({
           {error}
         </p>
       )}
-
-      <input
-        type="password"
-        value={adminKey}
-        onChange={(e) => setAdminKey(e.target.value)}
-        aria-label="Theme admin key"
-        placeholder="Admin key (only needed to delete)"
-        autoComplete="off"
-        className="w-full md:w-80 h-9 px-3 text-xs rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-950"
-      />
 
       {/* Feed */}
       <div className="space-y-2 pt-2 border-t border-neutral-200 dark:border-neutral-800">

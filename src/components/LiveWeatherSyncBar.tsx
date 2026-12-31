@@ -5,7 +5,6 @@ import {
   LiveWeatherSyncResult,
   generateWeatherStateKotlin,
 } from '../utils/liveWeatherAndDevices';
-import { buildApiUrl } from '../utils/apiBase';
 
 interface LiveWeatherSyncBarProps {
   scheme: M3ColorScheme;
@@ -35,7 +34,7 @@ export function LiveWeatherSyncBar({
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(buildApiUrl(`/api/weather/live?city=${encodeURIComponent(clean)}`));
+      const res = await fetch(`${(import.meta.env.VITE_API_BASE_URL || '') }/api/weather/live?city=${encodeURIComponent(clean)}`);
       const data = (await res.json()) as LiveWeatherSyncResult & { error?: string };
       if (!res.ok) {
         setErrorMsg(data.error || 'Failed to sync city weather.');
