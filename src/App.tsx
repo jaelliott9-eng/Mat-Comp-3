@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AndroidDevToolsView, AiPrefillRequest } from './components/AndroidDevToolsView';
 import { CustomizationSuiteView } from './components/CustomizationSuiteView';
-import { AiCustomizationPanel, AiDesignResult } from './components/AiCustomizationPanel';
+import { AiCustomizationPanel } from './components/AiCustomizationPanel';
+import type { AiDesignResult } from './components/AiCustomizationPanel';
 import { ProjectWorkspaceView } from './components/ProjectWorkspaceView';
 import { ColorSystemView } from './components/ColorSystemView';
 import { ComponentCatalogView } from './components/ComponentCatalogView';
