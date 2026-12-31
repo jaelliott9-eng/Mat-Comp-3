@@ -66,8 +66,8 @@ const aiBuildLimiter = rateLimit({
 });
 
 const AI_MODELS = {
-  openai: new Set(['gpt-4.1-mini', 'gpt-4.1']),
-  gemini: new Set(['gemini-2.5-flash', 'gemini-2.5-pro']),
+  openai: new Set(['gpt-6-luna', 'gpt-6-sol']),
+  gemini: new Set(['gemini-3.8-flash', 'gemini-3.5-flash-lite']),
 } as const;
 type AiProvider = keyof typeof AI_MODELS;
 function validProvider(value: unknown): value is AiProvider {
