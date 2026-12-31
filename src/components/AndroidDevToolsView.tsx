@@ -104,7 +104,7 @@ export function AndroidDevToolsView({
   );
   const [serverCheckStatus, setServerCheckStatus] = useState<string | null>(null);
   const [aiProvider, setAiProvider] = useState<'openai' | 'gemini'>('openai');
-  const [aiModel, setAiModel] = useState('gpt-4.1-mini');
+  const [aiModel, setAiModel] = useState('gpt-6-luna');
   const [aiApiKey, setAiApiKey] = useState('');
   const [aiKeyVerified, setAiKeyVerified] = useState(false);
   const [aiKeyStatus, setAiKeyStatus] = useState<string | null>(null);
@@ -322,13 +322,13 @@ export function AndroidDevToolsView({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <label className="text-[11px] text-neutral-600 dark:text-neutral-300 space-y-1"><span className="block">AI Provider</span>
-              <select value={aiProvider} onChange={(e) => { const next=e.target.value as 'openai'|'gemini'; setAiProvider(next); setAiModel(next==='openai'?'gpt-4.1-mini':'gemini-2.5-flash'); setAiKeyVerified(false); setAiKeyStatus(null); }} className="w-full h-9 px-2.5 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs">
+              <select value={aiProvider} onChange={(e) => { const next=e.target.value as 'openai'|'gemini'; setAiProvider(next); setAiModel(next==='openai'?'gpt-6-luna':'gemini-3.8-flash'); setAiKeyVerified(false); setAiKeyStatus(null); }} className="w-full h-9 px-2.5 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs">
                 <option value="openai">OpenAI</option><option value="gemini">Google Gemini</option>
               </select>
             </label>
             <label className="text-[11px] text-neutral-600 dark:text-neutral-300 space-y-1"><span className="block">Model</span>
               <select value={aiModel} onChange={(e)=>setAiModel(e.target.value)} className="w-full h-9 px-2.5 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs">
-                {aiProvider==='openai'?<><option value="gpt-4.1-mini">GPT-4.1 mini</option><option value="gpt-4.1">GPT-4.1</option></>:<><option value="gemini-2.5-flash">Gemini 2.5 Flash</option><option value="gemini-2.5-pro">Gemini 2.5 Pro</option></>}
+                {aiProvider==='openai'?<><option value="gpt-6-luna">GPT-6 Luna (lower cost)</option><option value="gpt-6-sol">GPT-6 Sol</option></>:<><option value="gemini-3.8-flash">Gemini 3.8 Flash</option><option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite</option></>}
               </select>
             </label>
           </div>
