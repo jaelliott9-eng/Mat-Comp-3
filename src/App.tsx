@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AndroidDevToolsView, AiPrefillRequest } from './components/AndroidDevToolsView';
 import { ProjectWorkspaceView } from './components/ProjectWorkspaceView';
-import { CustomizationSuiteView } from './components/CustomizationSuiteView';
 import { ColorSystemView } from './components/ColorSystemView';
 import { ComponentCatalogView } from './components/ComponentCatalogView';
 import { CustomSeedModal } from './components/CustomSeedModal';
@@ -952,20 +951,6 @@ export default function App() {
               onChangeColorBlindnessMode={setColorBlindnessMode}
               onTriggerSnackbar={triggerSnackbar}
               onSendKotlinToAi={handleSendKotlinToAi}
-            />
-          )}
-
-          {activeView === 'customize' && (
-            <CustomizationSuiteView
-              scheme={activeScheme}
-              seedHex={seedHex}
-              isDark={isDark}
-              onChangeSeedHex={(hex) => {
-                setSeedHex(hex);
-                triggerSnackbar(`Theme seed set to ${hex}`);
-              }}
-              onToggleDark={setIsDark}
-              onTriggerSnackbar={triggerSnackbar}
             />
           )}
 
