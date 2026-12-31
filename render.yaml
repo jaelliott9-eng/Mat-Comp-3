@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: mat-comp-3
+    runtime: node
+    plan: starter
+    region: ohio
+    buildCommand: >-
+      mkdir -p /tmp/matcomp-source &&
+      unzip -q Comp-mat-3-3a9808a7da6d34ed950e20b139d5ebb160e0cf42.zip -d /tmp/matcomp-source &&
+      SOURCE_DIR="$(find /tmp/matcomp-source -mindepth 1 -maxdepth 1 -type d | head -n 1)" &&
+      cp -a "$SOURCE_DIR/." . &&
+      npm ci &&
+      npm run lint &&
+      npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    disk:
+      name: mat-comp-3-themes
+      mountPath: /opt/render/project/src/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 24
+      - key: NODE_ENV
+        value: production
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: THEME_ADMIN_KEY
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
