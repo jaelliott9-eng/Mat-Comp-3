@@ -1,20 +1,82 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AiDesignResult } from './AiCustomizationPanel';
 import {
-  Smartphone, Palette, LayoutGrid, Shapes, Image as ImageIcon, Keyboard,
+  Smartphone, Palette, LayoutGrid, Shapes, Image as ImageIcon,
   SlidersHorizontal, Download, Sparkles, Cloud, Store, Check, Copy,
+  House, Settings, Music2, Camera, CalendarDays, Mail, Phone, MapPin,
+  Images, Globe, Clock3, CloudSun, MessageCircle, Contact, Calculator,
+  Wallet, ShoppingBag, Youtube, Video, Headphones, Gamepad2, FileText,
+  Folder, Bell, BatteryCharging, Wifi, Bluetooth, Flashlight, ShieldCheck,
+  Lock, Heart, CarFront, Compass, Watch, Map, type LucideIcon,
 } from 'lucide-react';
 import { M3ColorScheme } from '../utils/m3Color';
 
 type SuiteTab = 'theme' | 'preview' | 'widgets' | 'icons' | 'wallpaper' | 'quickpanel' | 'marketplace' | 'cloud' | 'export';
 type Widget = { id: string; name: string; kind: string; color: string; size: 'small' | 'medium' | 'large' };
 
-const COLORS = ['#6750A4', '#006A6A', '#8C4A60', '#496A1B', '#315C9A', '#8A5A00', '#343A40'];
-const ICONS = ['Home', 'Settings', 'Music', 'Camera', 'Calendar', 'Mail', 'Phone', 'Maps', 'Photos', 'Browser', 'Clock', 'Weather'];
+const THEME_PRESETS = [
+  { name: 'Material Purple', seed: '#6750A4', dark: false, start: '#D8C8FF', end: '#6750A4' },
+  { name: 'AMOLED Teal', seed: '#00B3A4', dark: true, start: '#031F22', end: '#007F78' },
+  { name: 'Midnight Blue', seed: '#4778D0', dark: true, start: '#07162F', end: '#244E91' },
+  { name: 'Rose Quartz', seed: '#B85C78', dark: false, start: '#FFE0E8', end: '#B85C78' },
+  { name: 'Sage Garden', seed: '#607D52', dark: false, start: '#E1EBD8', end: '#607D52' },
+  { name: 'Cyber Lime', seed: '#9ACD32', dark: true, start: '#101A08', end: '#668F19' },
+  { name: 'Sunset Ember', seed: '#C65D35', dark: true, start: '#35120B', end: '#C65D35' },
+  { name: 'Lavender Haze', seed: '#8B73C9', dark: false, start: '#EEE7FF', end: '#8B73C9' },
+  { name: 'Arctic Frost', seed: '#4D9AB5', dark: false, start: '#E3F8FF', end: '#4D9AB5' },
+  { name: 'Golden Hour', seed: '#A87916', dark: false, start: '#FFF0C2', end: '#A87916' },
+  { name: 'Graphite Pro', seed: '#8B929C', dark: true, start: '#080A0D', end: '#414A55' },
+  { name: 'Cherry Cola', seed: '#A52A4A', dark: true, start: '#210711', end: '#9E2444' },
+  { name: 'Ocean Glass', seed: '#168D9A', dark: false, start: '#D7F8F5', end: '#168D9A' },
+  { name: 'Forest Night', seed: '#4C8B62', dark: true, start: '#071B11', end: '#2E6B46' },
+  { name: 'Neon Violet', seed: '#A34DDF', dark: true, start: '#180827', end: '#7B2CBF' },
+  { name: 'Sandstone', seed: '#98734E', dark: false, start: '#F5E7D3', end: '#98734E' },
+  { name: 'Ice Blue', seed: '#5B9BE8', dark: false, start: '#E8F3FF', end: '#5B9BE8' },
+  { name: 'Monochrome', seed: '#777777', dark: true, start: '#080808', end: '#686868' },
+];
+const ICONS = [
+  'Home', 'Settings', 'Music', 'Camera', 'Calendar', 'Mail', 'Phone', 'Maps',
+  'Photos', 'Browser', 'Clock', 'Weather', 'Messages', 'Contacts', 'Calculator',
+  'Wallet', 'Shopping', 'YouTube', 'Video', 'Headphones', 'Games', 'Documents',
+  'Files', 'Notifications', 'Battery', 'Wi-Fi', 'Bluetooth', 'Flashlight',
+  'Security', 'Lock', 'Health', 'Car', 'Compass', 'Watch', 'Navigation', 'Notes',
+];
+const ICON_COMPONENTS: Record<string, LucideIcon> = {
+  Home: House, Settings, Music: Music2, Camera, Calendar: CalendarDays, Mail, Phone,
+  Maps: MapPin, Photos: Images, Browser: Globe, Clock: Clock3, Weather: CloudSun,
+  Messages: MessageCircle, Contacts: Contact, Calculator, Wallet, Shopping: ShoppingBag,
+  YouTube: Youtube, Video, Headphones, Games: Gamepad2, Documents: FileText, Files: Folder,
+  Notifications: Bell, Battery: BatteryCharging, 'Wi-Fi': Wifi, Bluetooth, Flashlight,
+  Security: ShieldCheck, Lock, Health: Heart, Car: CarFront, Compass, Watch,
+  Navigation: Map, Notes: FileText,
+};
+const WIDGET_PRESETS: Array<{ name: string; kind: string; size: 'small' | 'medium' | 'large' }> = [
+  { name: 'Minimal Clock', kind: 'Clock', size: 'small' },
+  { name: 'Clock & Date', kind: 'Clock', size: 'medium' },
+  { name: 'Weather Forecast', kind: 'Weather', size: 'medium' },
+  { name: 'Hourly Weather', kind: 'Weather', size: 'large' },
+  { name: 'Music Player', kind: 'Music', size: 'medium' },
+  { name: 'Now Playing', kind: 'Music', size: 'large' },
+  { name: 'Calendar Agenda', kind: 'Calendar', size: 'medium' },
+  { name: 'Monthly Calendar', kind: 'Calendar', size: 'large' },
+  { name: 'Battery Monitor', kind: 'System', size: 'small' },
+  { name: 'Quick Toggles', kind: 'System', size: 'medium' },
+  { name: 'Step Counter', kind: 'Fitness', size: 'small' },
+  { name: 'Photo Frame', kind: 'Photos', size: 'large' },
+  { name: 'Digital Dashboard', kind: 'Custom', size: 'large' },
+  { name: 'Focus Timer', kind: 'Productivity', size: 'medium' },
+  { name: 'Notes & Tasks', kind: 'Productivity', size: 'medium' },
+  { name: 'Smart Home', kind: 'Home', size: 'medium' },
+];
 const GRADIENTS = [
   ['Aurora', '#14213D', '#5A189A'], ['Ocean', '#003049', '#00A6A6'],
   ['Sunset', '#7F1D1D', '#F59E0B'], ['Lavender', '#312E81', '#C084FC'],
   ['Graphite', '#09090B', '#52525B'], ['Forest', '#052E16', '#4D7C0F'],
+  ['Rose Gold', '#4A172D', '#E8A0A8'], ['Arctic', '#123B58', '#8DE0F2'],
+  ['Citrus', '#263B12', '#C8E64A'], ['Amethyst', '#160D35', '#A66CFF'],
+  ['Copper', '#30170F', '#D17B45'], ['Pearl', '#DDE8F2', '#879FB5'],
+  ['Cherry', '#210711', '#D83A61'], ['Emerald', '#031F19', '#16A085'],
+  ['Solar Flare', '#401A05', '#FFB000'], ['Steel', '#101820', '#66798A'],
 ];
 
 interface Props {
@@ -34,7 +96,9 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
     { id: 'weather', name: 'Weather', kind: 'Weather', color: '#315C9A', size: 'small' },
   ]);
   const [selectedIcons, setSelectedIcons] = useState<string[]>(['Home', 'Settings', 'Music', 'Camera', 'Calendar', 'Phone']);
-  const [wallpaper, setWallpaper] = useState(GRADIENTS[0]);
+  const [wallpaper, setWallpaper] = useState<string[]>(GRADIENTS[0]);
+  const [iconShape, setIconShape] = useState<'squircle' | 'circle' | 'rounded'>('squircle');
+  const [iconBackground, setIconBackground] = useState('#6750A4');
   const [widgetName, setWidgetName] = useState('Music Player');
   const [notice, setNotice] = useState('');
 
@@ -78,9 +142,9 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
     exportedAt: new Date().toISOString(),
     theme: { seedHex, isDark, wallpaper: { name: wallpaper[0], start: wallpaper[1], end: wallpaper[2] } },
     widgets,
-    iconPack: selectedIcons,
+    iconPack: { icons: selectedIcons, shape: iconShape, background: iconBackground },
     quickPanel: { style: 'Material You', accent: seedHex },
-  }), [seedHex, isDark, wallpaper, widgets, selectedIcons]);
+  }), [seedHex, isDark, wallpaper, widgets, selectedIcons, iconShape, iconBackground]);
 
   const downloadJson = (filename: string, value: unknown) => {
     const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' });
@@ -98,6 +162,17 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
     setWidgets((current) => [...current, { id: `widget-${Date.now()}`, name, kind: 'Custom', color: seedHex, size: 'medium' }]);
     setWidgetName('');
     onTriggerSnackbar('Widget added to this project');
+  };
+
+  const addWidgetPreset = (preset: typeof WIDGET_PRESETS[number]) => {
+    setWidgets(current => [...current, {
+      id: `widget-${Date.now()}-${current.length}`,
+      name: preset.name,
+      kind: preset.kind,
+      size: preset.size,
+      color: seedHex,
+    }]);
+    onTriggerSnackbar(`${preset.name} added`);
   };
 
   const panel = 'rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900';
@@ -128,6 +203,15 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
           <button onClick={() => onChangeSeedHex(COLORS[Math.floor(Math.random() * COLORS.length)])} className={button + ' text-white'} style={{ background: scheme.primary }}>Surprise me</button>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">{[{n:'Primary',c:scheme.primary},{n:'Secondary',c:scheme.secondary},{n:'Tertiary',c:scheme.tertiary},{n:'Surface',c:scheme.surface}].map(x => <div key={x.n} className="rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-700"><div className="h-16" style={{background:x.c}}/><div className="p-2 text-xs font-semibold">{x.n}<div className={muted}>{x.c}</div></div></div>)}</div>
+        <div className="space-y-3">
+          <div><h3 className="font-semibold">18 ready-made themes</h3><p className={muted + ' text-sm'}>Tap any preset to apply its seed color, light/dark mode, and matching wallpaper.</p></div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+            {THEME_PRESETS.map(preset => <button key={preset.name} onClick={() => { onChangeSeedHex(preset.seed); onToggleDark(preset.dark); setWallpaper([preset.name, preset.start, preset.end]); onTriggerSnackbar(preset.name + ' theme applied'); }} className="overflow-hidden rounded-xl border text-left transition-transform hover:scale-[1.02]" style={{borderColor: seedHex.toLowerCase() === preset.seed.toLowerCase() ? scheme.primary : undefined}}>
+              <div className="h-16" style={{background:`linear-gradient(120deg,${preset.start},${preset.end})`}}/>
+              <div className="p-2"><div className="text-sm font-semibold">{preset.name}</div><div className={muted + ' text-xs'}>{preset.dark ? 'AMOLED / Dark' : 'Light / Dynamic'} · {preset.seed}</div></div>
+            </button>)}
+          </div>
+        </div>
       </section>}
 
       {tab === 'preview' && <section className={panel + ' p-5'}>
@@ -135,7 +219,7 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
         <div className="mx-auto max-w-[320px] rounded-[2.8rem] border-[7px] border-neutral-800 bg-black p-2 shadow-2xl">
           <div className="relative min-h-[560px] overflow-hidden rounded-[2.1rem] p-5 text-white" style={{background:`linear-gradient(145deg, ${wallpaper[1]}, ${wallpaper[2]})`}}>
             <div className="flex justify-between text-[10px]"><span>9:41</span><span>5G · 100%</span></div><div className="mt-16 text-center"><div className="text-6xl font-light">9:41</div><div className="text-sm opacity-80">Wednesday, December 31</div></div>
-            <div className="mt-14 grid grid-cols-4 gap-4">{selectedIcons.slice(0,8).map((name,i)=><div key={name} className="text-center"><div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl text-xl font-bold" style={{background:i%2?scheme.secondary:scheme.primary}}>{name.slice(0,1)}</div><div className="mt-1 text-[10px]">{name}</div></div>)}</div>
+            <div className="mt-14 grid grid-cols-4 gap-4">{selectedIcons.slice(0,8).map((name,i)=>{const Icon=ICON_COMPONENTS[name] || Shapes;return <div key={name} className="text-center"><div className="mx-auto flex h-12 w-12 items-center justify-center text-white" style={{background:iconBackground,borderRadius:iconShape==='circle'?'9999px':iconShape==='rounded'?'12px':'35%'}}><Icon className="h-5 w-5"/></div><div className="mt-1 text-[10px]">{name}</div></div>})}</div>
             <div className="absolute bottom-5 left-5 right-5 rounded-2xl p-3 backdrop-blur-xl" style={{background:'rgba(0,0,0,.32)'}}><div className="flex justify-between text-xs"><span>Quick controls</span><span>Wi-Fi · Bluetooth</span></div><div className="mt-2 h-1.5 rounded-full bg-white/30"><div className="h-1.5 w-3/4 rounded-full bg-white"/></div></div>
           </div>
         </div>
@@ -143,14 +227,34 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
 
       {tab === 'widgets' && <section className={panel + ' p-5 space-y-4'}>
         <div><h2 className="text-lg font-bold">Widget Builder</h2><p className={muted}>Create and arrange widget concepts for your theme project.</p></div>
-        <div className="flex flex-wrap gap-2"><input value={widgetName} onChange={e=>setWidgetName(e.target.value)} placeholder="Widget name" className="min-w-0 flex-1 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-transparent px-3 py-2"/><button onClick={addWidget} className={button+' text-white'} style={{background:scheme.primary}}>Add widget</button></div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">{widgets.map(w=><article key={w.id} className="rounded-2xl p-4 text-white" style={{background:w.color}}><div className="text-xs opacity-80">{w.kind} · {w.size}</div><div className="mt-4 text-lg font-bold">{w.name}</div><button onClick={()=>setWidgets(current=>current.filter(x=>x.id!==w.id))} className="mt-3 text-xs underline">Remove</button></article>)}</div>
+        <div className="flex flex-wrap gap-2"><input value={widgetName} onChange={e=>setWidgetName(e.target.value)} placeholder="Custom widget name" className="min-w-0 flex-1 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-transparent px-3 py-2"/><button onClick={addWidget} className={button+' text-white'} style={{background:scheme.primary}}>Add custom widget</button></div>
+        <div className="space-y-3"><div><h3 className="font-semibold">16 widget templates</h3><p className={muted + ' text-sm'}>Add a ready-made concept, then adjust its size and color below.</p></div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+            {WIDGET_PRESETS.map(preset => <button key={preset.name} onClick={() => addWidgetPreset(preset)} className="rounded-xl border border-neutral-200 dark:border-neutral-700 p-3 text-left hover:border-current" style={{color:scheme.primary}}><div className="text-sm font-semibold">{preset.name}</div><div className={muted + ' text-xs'}>{preset.kind} · {preset.size}</div><div className="mt-2 text-xs font-semibold">+ Add</div></button>)}
+          </div>
+        </div>
+        <div className="space-y-2"><h3 className="font-semibold">Your project widgets ({widgets.length})</h3>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">{widgets.map(w=><article key={w.id} className="rounded-2xl p-4 text-white" style={{background:w.color}}>
+            <div className="text-xs opacity-80">{w.kind} · {w.size}</div><div className="mt-3 text-lg font-bold">{w.name}</div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <select aria-label={w.name + ' size'} value={w.size} onChange={e=>setWidgets(current=>current.map(x=>x.id===w.id?{...x,size:e.target.value as Widget['size']}:x))} className="rounded-lg bg-black/20 px-2 py-1 text-xs"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select>
+              <input aria-label={w.name + ' color'} type="color" value={w.color} onChange={e=>setWidgets(current=>current.map(x=>x.id===w.id?{...x,color:e.target.value}:x))} className="h-7 w-9 rounded"/>
+              <button onClick={()=>setWidgets(current=>current.filter(x=>x.id!==w.id))} className="text-xs underline">Remove</button>
+            </div>
+          </article>)}</div>
+        </div>
       </section>}
 
       {tab === 'icons' && <section className={panel + ' p-5 space-y-4'}>
-        <h2 className="text-lg font-bold">Icon Pack Studio</h2><p className={muted}>Choose the app icons to include in your concept pack. Export includes the manifest, not installable icon artwork.</p>
-        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">{ICONS.map(name=><button key={name} onClick={()=>setSelectedIcons(current=>current.includes(name)?current.filter(x=>x!==name):[...current,name])} className="rounded-xl border p-3 text-center" style={{borderColor:selectedIcons.includes(name)?scheme.primary:undefined,background:selectedIcons.includes(name)?scheme.primaryContainer:undefined}}><div className="mx-auto flex h-10 w-10 items-center justify-center rounded-2xl text-white font-bold" style={{background:scheme.primary}}>{name.slice(0,1)}</div><div className="mt-2 text-xs">{name}</div>{selectedIcons.includes(name)&&<Check className="mx-auto mt-1 h-3 w-3"/>}</button>)}</div>
-        <p className={muted + ' text-sm'}>{selectedIcons.length} icons selected.</p>
+        <h2 className="text-lg font-bold">Icon Pack Studio</h2><p className={muted}>Choose from 36 icon concepts and customize the pack's shape and background. Export currently includes icon names and styling settings, not installable artwork.</p>
+        <div className="flex flex-wrap items-center gap-3 rounded-xl p-3" style={{background:scheme.surfaceVariant}}>
+          <label className="text-sm font-medium">Icon shape <select value={iconShape} onChange={e=>setIconShape(e.target.value as typeof iconShape)} className="ml-2 rounded-lg border bg-transparent p-2"><option value="squircle">Squircle</option><option value="rounded">Rounded square</option><option value="circle">Circle</option></select></label>
+          <label className="text-sm font-medium">Icon background <input type="color" value={iconBackground} onChange={e=>setIconBackground(e.target.value)} className="ml-2 h-9 w-12 align-middle"/></label>
+          <button className={button + ' border'} onClick={()=>setSelectedIcons(ICONS)}>Select all</button>
+          <button className={button + ' border'} onClick={()=>setSelectedIcons([])}>Clear</button>
+        </div>
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">{ICONS.map(name=>{const Icon=ICON_COMPONENTS[name] || Shapes;return <button key={name} onClick={()=>setSelectedIcons(current=>current.includes(name)?current.filter(x=>x!==name):[...current,name])} className="rounded-xl border p-3 text-center" style={{borderColor:selectedIcons.includes(name)?scheme.primary:undefined,background:selectedIcons.includes(name)?scheme.primaryContainer:undefined}}><div className="mx-auto flex h-11 w-11 items-center justify-center text-white" style={{background:iconBackground,borderRadius:iconShape==='circle'?'9999px':iconShape==='rounded'?'12px':'35%'}}><Icon className="h-5 w-5"/></div><div className="mt-2 text-xs">{name}</div>{selectedIcons.includes(name)&&<Check className="mx-auto mt-1 h-3 w-3"/>}</button>})}</div>
+        <p className={muted + ' text-sm'}>{selectedIcons.length} of {ICONS.length} icons selected.</p>
       </section>}
 
       {tab === 'wallpaper' && <section className={panel + ' p-5 space-y-4'}>
