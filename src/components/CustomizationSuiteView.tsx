@@ -200,7 +200,7 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
           <label className="text-sm font-medium">Seed color <input aria-label="Theme seed color" type="color" value={seedHex} onChange={(e) => onChangeSeedHex(e.target.value)} className="ml-2 h-10 w-14 align-middle rounded-lg" /></label>
           <input value={seedHex} onChange={(e) => onChangeSeedHex(e.target.value)} className="w-32 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-transparent px-3 py-2 font-mono text-sm" />
           <button onClick={() => onToggleDark(!isDark)} className={button + ' border border-neutral-300 dark:border-neutral-700'}>{isDark ? 'Dark mode active' : 'Light mode active'} · Toggle</button>
-          <button onClick={() => onChangeSeedHex(COLORS[Math.floor(Math.random() * COLORS.length)])} className={button + ' text-white'} style={{ background: scheme.primary }}>Surprise me</button>
+          <button onClick={() => onChangeSeedHex(THEME_PRESETS[Math.floor(Math.random() * THEME_PRESETS.length)].seed)} className={button + ' text-white'} style={{ background: scheme.primary }}>Surprise me</button>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">{[{n:'Primary',c:scheme.primary},{n:'Secondary',c:scheme.secondary},{n:'Tertiary',c:scheme.tertiary},{n:'Surface',c:scheme.surface}].map(x => <div key={x.n} className="rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-700"><div className="h-16" style={{background:x.c}}/><div className="p-2 text-xs font-semibold">{x.n}<div className={muted}>{x.c}</div></div></div>)}</div>
         <div className="space-y-3">
