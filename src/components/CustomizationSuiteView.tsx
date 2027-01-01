@@ -97,6 +97,12 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
   ]);
   const [selectedIcons, setSelectedIcons] = useState<string[]>(['Home', 'Settings', 'Music', 'Camera', 'Calendar', 'Phone']);
   const [wallpaper, setWallpaper] = useState<string[]>(GRADIENTS[0]);
+  const [wallpaperAngle, setWallpaperAngle] = useState(135);
+  const [wallpaperPattern, setWallpaperPattern] = useState<'none' | 'dots' | 'grid' | 'diagonal' | 'rings'>('none');
+  const [patternOpacity, setPatternOpacity] = useState(24);
+  const [wallpaperStart, setWallpaperStart] = useState(GRADIENTS[0][1]);
+  const [wallpaperEnd, setWallpaperEnd] = useState(GRADIENTS[0][2]);
+  const [wallpaperName, setWallpaperName] = useState(GRADIENTS[0][0]);
   const [iconShape, setIconShape] = useState<'squircle' | 'circle' | 'rounded'>('squircle');
   const [iconBackground, setIconBackground] = useState('#6750A4');
   const [widgetName, setWidgetName] = useState('Music Player');
@@ -140,7 +146,8 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
     format: 'mat-comp-3-studio-project',
     version: 1,
     exportedAt: new Date().toISOString(),
-    theme: { seedHex, isDark, wallpaper: { name: wallpaper[0], start: wallpaper[1], end: wallpaper[2] } },
+    theme: { seedHex, isDark, wallpaper: { name: wallpaperName, start: wallpaperStart, end: wallpaperEnd, angle: wallpaperAngle, pattern: wallpaperPattern, patternOpacity } },
+    wallpaperExports: { home: '1440x3200 PNG', lockScreen: '1440x3200 PNG with clock/date overlay', note: 'Wallpaper artwork is exported as PNG files; applying it on Android is a manual device step.' },
     widgets,
     widgetLayout: { columns: 2, order: widgets.map(widget => widget.id), note: 'Preview layout only; Android widget installation is not generated.' },
     iconPack: { icons: selectedIcons, shape: iconShape, background: iconBackground, artworkFormat: 'PNG', note: 'PNG artwork is included in the separate Theme Park handoff ZIP.' },
@@ -155,6 +162,67 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
     anchor.download = filename;
     anchor.click();
     URL.revokeObjectURL(url);
+  };
+
+  const renderWallpaperPng = async (lockScreen: boolean): Promise<Blob> => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1440;
+    canvas.height = 3200;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
+    const radians = (wallpaperAngle * Math.PI) / 180;
+    const dx = Math.cos(radians) * canvas.width / 2;
+    const dy = Math.sin(radians) * canvas.height / 2;
+    const gradient = ctx.createLinearGradient(canvas.width / 2 - dx, canvas.height / 2 - dy, canvas.width / 2 + dx, canvas.height / 2 + dy);
+    gradient.addColorStop(0, wallpaperStart);
+    gradient.addColorStop(1, wallpaperEnd);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.globalAlpha = patternOpacity / 100;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.lineWidth = 3;
+    if (wallpaperPattern === 'dots') {
+      for (let y = 30; y < 3200; y += 72) for (let x = 30; x < 1440; x += 72) { ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill(); }
+    } else if (wallpaperPattern === 'grid') {
+      for (let x = 0; x <= 1440; x += 100) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 3200); ctx.stroke(); }
+      for (let y = 0; y <= 3200; y += 100) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1440, y); ctx.stroke(); }
+    } else if (wallpaperPattern === 'diagonal') {
+      for (let x = -3200; x < 5000; x += 130) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x - 3200, 3200); ctx.stroke(); }
+    } else if (wallpaperPattern === 'rings') {
+      for (let radius = 120; radius < 1900; radius += 150) { ctx.beginPath(); ctx.arc(720, 1250, radius, 0, Math.PI * 2); ctx.stroke(); }
+    }
+    ctx.restore();
+    if (lockScreen) {
+      const shade = ctx.createLinearGradient(0, 0, 0, 1500);
+      shade.addColorStop(0, 'rgba(0,0,0,0.24)');
+      shade.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, 1440, 1500);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.shadowColor = 'rgba(0,0,0,0.28)';
+      ctx.shadowBlur = 18;
+      ctx.font = '500 210px system-ui, sans-serif';
+      ctx.fillText('9:41', 720, 720);
+      ctx.font = '500 54px system-ui, sans-serif';
+      ctx.fillText(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }), 720, 810);
+      ctx.shadowBlur = 0;
+    }
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Wallpaper PNG export failed')), 'image/png'));
+  };
+
+  const exportWallpaperSet = async () => {
+    try {
+      const home = await renderWallpaperPng(false);
+      const lock = await renderWallpaperPng(true);
+      downloadBlob(home, 'Mat-Comp-3-Home-Wallpaper.png');
+      downloadBlob(lock, 'Mat-Comp-3-Lock-Screen-Wallpaper.png');
+      onTriggerSnackbar('Home and lock-screen wallpaper PNGs exported');
+    } catch (error) {
+      onTriggerSnackbar(error instanceof Error ? error.message : 'Wallpaper export failed');
+    }
   };
 
   const addWidget = () => {
@@ -427,9 +495,38 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
         <p className={muted + ' text-sm'}>{selectedIcons.length} of {ICONS.length} icons selected.</p>
       </section>}
 
-      {tab === 'wallpaper' && <section className={panel + ' p-5 space-y-4'}>
-        <h2 className="text-lg font-bold">Wallpaper Studio</h2><p className={muted}>Choose a coordinated gradient background for your preview and project export.</p>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">{GRADIENTS.map(g=><button key={g[0]} onClick={()=>setWallpaper(g)} className="overflow-hidden rounded-2xl border text-left" style={{borderColor:wallpaper[0]===g[0]?scheme.primary:undefined}}><div className="h-28" style={{background:`linear-gradient(120deg,${g[1]},${g[2]})`}}/><div className="p-3 text-sm font-semibold">{g[0]}</div></button>)}</div>
+      {tab === 'wallpaper' && <section className={panel + ' p-5 space-y-5'}>
+        <div><h2 className="text-lg font-bold">Wallpaper Creator</h2><p className={muted}>Build a layered wallpaper, preview it, and export matching home-screen and lock-screen PNGs.</p></div>
+        <div className="grid lg:grid-cols-[minmax(0,1fr)_280px] gap-5">
+          <div className="space-y-5">
+            <div><h3 className="font-semibold mb-3">Gradient presets</h3><div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{GRADIENTS.map(g=><button key={g[0]} onClick={()=>{setWallpaper(g);setWallpaperName(g[0]);setWallpaperStart(g[1]);setWallpaperEnd(g[2]);}} className="overflow-hidden rounded-xl border text-left" style={{borderColor:wallpaperName===g[0]?scheme.primary:undefined}}><div className="h-16" style={{background:`linear-gradient(${wallpaperAngle}deg,${g[1]},${g[2]})`}}/><div className="p-2 text-xs font-semibold">{g[0]}</div></button>)}</div></div>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <label className="text-sm font-medium">Start color <input aria-label="Wallpaper start color" type="color" value={wallpaperStart} onChange={e=>{setWallpaperStart(e.target.value);setWallpaperName('Custom wallpaper');}} className="mt-2 block h-11 w-full rounded-lg"/></label>
+              <label className="text-sm font-medium">End color <input aria-label="Wallpaper end color" type="color" value={wallpaperEnd} onChange={e=>{setWallpaperEnd(e.target.value);setWallpaperName('Custom wallpaper');}} className="mt-2 block h-11 w-full rounded-lg"/></label>
+            </div>
+            <label className="block text-sm font-medium">Gradient angle: {wallpaperAngle}° <input type="range" min="0" max="360" value={wallpaperAngle} onChange={e=>setWallpaperAngle(Number(e.target.value))} className="mt-2 w-full"/></label>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <label className="text-sm font-medium">Pattern overlay <select value={wallpaperPattern} onChange={e=>setWallpaperPattern(e.target.value as typeof wallpaperPattern)} className="mt-2 w-full rounded-xl border border-neutral-300 bg-transparent p-3 dark:border-neutral-700"><option value="none">No pattern</option><option value="dots">Soft dots</option><option value="grid">Fine grid</option><option value="diagonal">Diagonal lines</option><option value="rings">Concentric rings</option></select></label>
+              <label className="text-sm font-medium">Pattern strength: {patternOpacity}% <input type="range" min="0" max="70" value={patternOpacity} onChange={e=>setPatternOpacity(Number(e.target.value))} className="mt-2 w-full"/></label>
+            </div>
+            <label className="block text-sm font-medium">Wallpaper name <input value={wallpaperName} onChange={e=>setWallpaperName(e.target.value.slice(0,48))} maxLength={48} className="mt-2 w-full rounded-xl border border-neutral-300 bg-transparent p-3 dark:border-neutral-700"/></label>
+            <button onClick={exportWallpaperSet} className={button+' text-white'} style={{background:scheme.primary}}><Download className="inline h-4 w-4 mr-2"/>Export Home + Lock Wallpapers</button>
+            <p className={muted+' text-xs'}>Exports two 1440 × 3200 PNG files. The lock-screen version includes a sample clock/date overlay. Set the images as wallpapers manually in Android Gallery or Settings.</p>
+          </div>
+          <div className="mx-auto w-full max-w-[280px]">
+            <div className="rounded-[2.4rem] border-[7px] border-neutral-800 bg-neutral-950 p-2 shadow-xl">
+              <div className="relative aspect-[9/19.5] overflow-hidden rounded-[1.8rem]" style={{backgroundImage:`linear-gradient(${wallpaperAngle}deg,${wallpaperStart},${wallpaperEnd})`}}>
+                {wallpaperPattern==='dots'&&<div className="absolute inset-0" style={{opacity:patternOpacity/100,backgroundImage:'radial-gradient(#fff 2px, transparent 2px)',backgroundSize:'24px 24px'}}/>}
+                {wallpaperPattern==='grid'&&<div className="absolute inset-0" style={{opacity:patternOpacity/100,backgroundImage:'linear-gradient(#fff 1px, transparent 1px),linear-gradient(90deg,#fff 1px,transparent 1px)',backgroundSize:'28px 28px'}}/>}
+                {wallpaperPattern==='diagonal'&&<div className="absolute inset-0" style={{opacity:patternOpacity/100,backgroundImage:'repeating-linear-gradient(135deg,transparent 0 18px,rgba(255,255,255,.5) 19px 20px)'}}/>}
+                {wallpaperPattern==='rings'&&<div className="absolute inset-0" style={{opacity:patternOpacity/100,backgroundImage:'repeating-radial-gradient(circle at 50% 40%,transparent 0 18px,rgba(255,255,255,.45) 19px 20px)'}}/>}
+                <div className="relative z-10 pt-16 text-center text-white drop-shadow-lg"><div className="text-5xl font-light">9:41</div><div className="mt-2 text-xs">Friday, January 1</div></div>
+                <div className="absolute bottom-5 left-0 right-0 flex justify-center gap-3"><span className="h-10 w-10 rounded-full bg-white/20 backdrop-blur"/> <span className="h-10 w-10 rounded-full bg-white/20 backdrop-blur"/></div>
+              </div>
+            </div>
+            <p className={muted+' mt-3 text-center text-xs'}>{wallpaperName} · lock-screen preview</p>
+          </div>
+        </div>
       </section>}
 
       {tab === 'quickpanel' && <section className={panel + ' p-5 space-y-4'}>
