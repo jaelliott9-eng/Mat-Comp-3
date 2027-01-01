@@ -203,7 +203,7 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
       if (!sourceSvg) continue;
       const paths = sourceSvg.innerHTML;
       const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">' +
-        shapeMarkup + '<g transform="translate(64 64)" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">' +
+        shapeMarkup + '<g transform="translate(64 64) scale(5.333333)" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">' +
         paths + '</g></svg>';
       const image = new Image();
       const source = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
