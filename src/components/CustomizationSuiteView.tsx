@@ -142,7 +142,8 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
     exportedAt: new Date().toISOString(),
     theme: { seedHex, isDark, wallpaper: { name: wallpaper[0], start: wallpaper[1], end: wallpaper[2] } },
     widgets,
-    iconPack: { icons: selectedIcons, shape: iconShape, background: iconBackground },
+    widgetLayout: { columns: 2, order: widgets.map(widget => widget.id), note: 'Preview layout only; Android widget installation is not generated.' },
+    iconPack: { icons: selectedIcons, shape: iconShape, background: iconBackground, artworkFormat: 'PNG', note: 'PNG artwork exported separately from this project manifest.' },
     quickPanel: { style: 'Material You', accent: seedHex },
   }), [seedHex, isDark, wallpaper, widgets, selectedIcons, iconShape, iconBackground]);
 
@@ -173,6 +174,64 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
       color: seedHex,
     }]);
     onTriggerSnackbar(`${preset.name} added`);
+  };
+
+  const moveWidget = (id: string, direction: -1 | 1) => {
+    setWidgets(current => {
+      const index = current.findIndex(widget => widget.id === id);
+      const nextIndex = index + direction;
+      if (index < 0 || nextIndex < 0 || nextIndex >= current.length) return current;
+      const next = [...current];
+      [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+      return next;
+    });
+  };
+
+  const exportIconPngs = async () => {
+    if (!selectedIcons.length) {
+      onTriggerSnackbar('Select at least one icon first');
+      return;
+    }
+    const shapeMarkup = iconShape === 'circle'
+      ? '<circle cx="128" cy="128" r="120" fill="' + iconBackground + '"/>'
+      : iconShape === 'rounded'
+        ? '<rect x="8" y="8" width="240" height="240" rx="48" fill="' + iconBackground + '"/>'
+        : '<rect x="8" y="8" width="240" height="240" rx="68" fill="' + iconBackground + '"/>';
+    for (const name of selectedIcons) {
+      const buttonElement = document.querySelector('[data-icon-name="' + CSS.escape(name) + '"]');
+      const sourceSvg = buttonElement?.querySelector('svg');
+      if (!sourceSvg) continue;
+      const paths = sourceSvg.innerHTML;
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">' +
+        shapeMarkup + '<g transform="translate(64 64)" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">' +
+        paths + '</g></svg>';
+      const image = new Image();
+      const source = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+      await new Promise<void>((resolve, reject) => {
+        image.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 256;
+          canvas.height = 256;
+          const context = canvas.getContext('2d');
+          if (!context) { URL.revokeObjectURL(source); reject(new Error('Canvas unavailable')); return; }
+          context.drawImage(image, 0, 0, 256, 256);
+          canvas.toBlob(blob => {
+            URL.revokeObjectURL(source);
+            if (!blob) { reject(new Error('PNG conversion failed')); return; }
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.png';
+            anchor.click();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            window.setTimeout(resolve, 250);
+          }, 'image/png');
+        };
+        image.onerror = () => { URL.revokeObjectURL(source); reject(new Error('Icon rendering failed')); };
+        image.src = source;
+      });
+    }
+    onTriggerSnackbar(selectedIcons.length + ' PNG icon files exported');
   };
 
   const panel = 'rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900';
@@ -234,6 +293,16 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
           </div>
         </div>
         <div className="space-y-2"><h3 className="font-semibold">Your project widgets ({widgets.length})</h3>
+          <div className="rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-700 p-3 space-y-3">
+            <div className="flex items-center justify-between gap-2"><div><h3 className="font-semibold">Home-screen layout preview</h3><p className={muted + ' text-xs'}>Reorder widgets with the arrows; this is a design preview, not an installed Android home screen.</p></div><span className="text-xs rounded-full px-2 py-1" style={{background:scheme.primaryContainer,color:scheme.onPrimaryContainer}}>{widgets.length} widgets</span></div>
+            <div className="mx-auto grid max-w-xl grid-cols-2 gap-2 rounded-[1.8rem] border-[5px] border-neutral-800 bg-neutral-950 p-3 min-h-64">
+              {widgets.map((w,index)=><div key={w.id} className="min-w-0 rounded-xl p-3 text-white shadow" style={{background:w.color,gridColumn:w.size==='large'?'span 2':'span 1',minHeight:w.size==='small'?72:w.size==='medium'?112:160}}>
+                <div className="text-[10px] opacity-80">{w.kind} widget</div><div className="mt-2 text-sm font-bold break-words">{w.name}</div>
+                <div className="mt-2 flex gap-1 text-[10px]"><button aria-label={'Move ' + w.name + ' up'} disabled={index===0} onClick={()=>moveWidget(w.id,-1)} className="rounded bg-black/20 px-2 py-1 disabled:opacity-30">↑</button><button aria-label={'Move ' + w.name + ' down'} disabled={index===widgets.length-1} onClick={()=>moveWidget(w.id,1)} className="rounded bg-black/20 px-2 py-1 disabled:opacity-30">↓</button><span className="self-center">Position {index+1}</span></div>
+              </div>)}
+              {!widgets.length&&<div className="col-span-2 flex items-center justify-center text-sm text-white/60">Add a widget to start arranging your screen.</div>}
+            </div>
+          </div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">{widgets.map(w=><article key={w.id} className="rounded-2xl p-4 text-white" style={{background:w.color}}>
             <div className="text-xs opacity-80">{w.kind} · {w.size}</div><div className="mt-3 text-lg font-bold">{w.name}</div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -253,7 +322,11 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
           <button className={button + ' border'} onClick={()=>setSelectedIcons(ICONS)}>Select all</button>
           <button className={button + ' border'} onClick={()=>setSelectedIcons([])}>Clear</button>
         </div>
-        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">{ICONS.map(name=>{const Icon=ICON_COMPONENTS[name] || Shapes;return <button key={name} onClick={()=>setSelectedIcons(current=>current.includes(name)?current.filter(x=>x!==name):[...current,name])} className="rounded-xl border p-3 text-center" style={{borderColor:selectedIcons.includes(name)?scheme.primary:undefined,background:selectedIcons.includes(name)?scheme.primaryContainer:undefined}}><div className="mx-auto flex h-11 w-11 items-center justify-center text-white" style={{background:iconBackground,borderRadius:iconShape==='circle'?'9999px':iconShape==='rounded'?'12px':'35%'}}><Icon className="h-5 w-5"/></div><div className="mt-2 text-xs">{name}</div>{selectedIcons.includes(name)&&<Check className="mx-auto mt-1 h-3 w-3"/>}</button>})}</div>
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">{ICONS.map(name=>{const Icon=ICON_COMPONENTS[name] || Shapes;return <button key={name} data-icon-name={name} onClick={()=>setSelectedIcons(current=>current.includes(name)?current.filter(x=>x!==name):[...current,name])} className="rounded-xl border p-3 text-center" style={{borderColor:selectedIcons.includes(name)?scheme.primary:undefined,background:selectedIcons.includes(name)?scheme.primaryContainer:undefined}}><div className="mx-auto flex h-11 w-11 items-center justify-center text-white" style={{background:iconBackground,borderRadius:iconShape==='circle'?'9999px':iconShape==='rounded'?'12px':'35%'}}><Icon className="h-5 w-5"/></div><div className="mt-2 text-xs">{name}</div>{selectedIcons.includes(name)&&<Check className="mx-auto mt-1 h-3 w-3"/>}</button>})}</div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={exportIconPngs} className={button + ' text-white'} style={{background:scheme.primary}}><Download className="inline w-4 h-4 mr-2"/>Export selected PNG icons</button>
+          <span className={muted + ' text-xs'}>Exports one 256 × 256 transparent-free PNG per selected icon using the chosen shape and background.</span>
+        </div>
         <p className={muted + ' text-sm'}>{selectedIcons.length} of {ICONS.length} icons selected.</p>
       </section>}
 
