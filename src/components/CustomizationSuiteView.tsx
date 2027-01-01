@@ -143,7 +143,7 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
     theme: { seedHex, isDark, wallpaper: { name: wallpaper[0], start: wallpaper[1], end: wallpaper[2] } },
     widgets,
     widgetLayout: { columns: 2, order: widgets.map(widget => widget.id), note: 'Preview layout only; Android widget installation is not generated.' },
-    iconPack: { icons: selectedIcons, shape: iconShape, background: iconBackground, artworkFormat: 'PNG', note: 'PNG artwork exported separately from this project manifest.' },
+    iconPack: { icons: selectedIcons, shape: iconShape, background: iconBackground, artworkFormat: 'PNG', note: 'PNG artwork is included in the separate Theme Park handoff ZIP.' },
     quickPanel: { style: 'Material You', accent: seedHex },
   }), [seedHex, isDark, wallpaper, widgets, selectedIcons, iconShape, iconBackground]);
 
@@ -187,51 +187,147 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
     });
   };
 
-  const exportIconPngs = async () => {
-    if (!selectedIcons.length) {
-      onTriggerSnackbar('Select at least one icon first');
-      return;
-    }
+  const renderIconPng = async (name: string): Promise<Blob> => {
+    const buttonElement = document.querySelector('[data-icon-name="' + CSS.escape(name) + '"]');
+    const sourceSvg = buttonElement?.querySelector('svg');
+    if (!sourceSvg) throw new Error('Could not render ' + name);
     const shapeMarkup = iconShape === 'circle'
       ? '<circle cx="128" cy="128" r="120" fill="' + iconBackground + '"/>'
       : iconShape === 'rounded'
         ? '<rect x="8" y="8" width="240" height="240" rx="48" fill="' + iconBackground + '"/>'
         : '<rect x="8" y="8" width="240" height="240" rx="68" fill="' + iconBackground + '"/>';
-    for (const name of selectedIcons) {
-      const buttonElement = document.querySelector('[data-icon-name="' + CSS.escape(name) + '"]');
-      const sourceSvg = buttonElement?.querySelector('svg');
-      if (!sourceSvg) continue;
-      const paths = sourceSvg.innerHTML;
-      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">' +
-        shapeMarkup + '<g transform="translate(64 64) scale(5.333333)" fill="none" stroke="#ffffff" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">' +
-        paths + '</g></svg>';
-      const image = new Image();
-      const source = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
-      await new Promise<void>((resolve, reject) => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">' +
+      shapeMarkup + '<g transform="translate(64 64) scale(5.333333)" fill="none" stroke="#ffffff" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">' +
+      sourceSvg.innerHTML + '</g></svg>';
+    const image = new Image();
+    const source = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+    try {
+      return await new Promise<Blob>((resolve, reject) => {
         image.onload = () => {
           const canvas = document.createElement('canvas');
           canvas.width = 256;
           canvas.height = 256;
           const context = canvas.getContext('2d');
-          if (!context) { URL.revokeObjectURL(source); reject(new Error('Canvas unavailable')); return; }
+          if (!context) { reject(new Error('Canvas unavailable')); return; }
           context.drawImage(image, 0, 0, 256, 256);
-          canvas.toBlob(blob => {
-            URL.revokeObjectURL(source);
-            if (!blob) { reject(new Error('PNG conversion failed')); return; }
-            const url = URL.createObjectURL(blob);
-            const anchor = document.createElement('a');
-            anchor.href = url;
-            anchor.download = name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.png';
-            anchor.click();
-            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-            window.setTimeout(resolve, 250);
-          }, 'image/png');
+          canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG conversion failed')), 'image/png');
         };
-        image.onerror = () => { URL.revokeObjectURL(source); reject(new Error('Icon rendering failed')); };
+        image.onerror = () => reject(new Error('Icon rendering failed'));
         image.src = source;
       });
+    } finally {
+      URL.revokeObjectURL(source);
     }
-    onTriggerSnackbar(selectedIcons.length + ' PNG icon files exported');
+  };
+
+  const crc32 = (bytes: Uint8Array) => {
+    let crc = 0xffffffff;
+    for (const byte of bytes) {
+      crc ^= byte;
+      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  };
+
+  const createZip = (files: Array<{ name: string; data: Uint8Array }>) => {
+    const encoder = new TextEncoder();
+    const localParts: Uint8Array[] = [];
+    const centralParts: Uint8Array[] = [];
+    let offset = 0;
+    for (const file of files) {
+      const name = encoder.encode(file.name);
+      const data = file.data;
+      const crc = crc32(data);
+      const local = new Uint8Array(30 + name.length);
+      const lv = new DataView(local.buffer);
+      lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, 0x0800, true);
+      lv.setUint16(8, 0, true); lv.setUint32(14, crc, true); lv.setUint32(18, data.length, true);
+      lv.setUint32(22, data.length, true); lv.setUint16(26, name.length, true); local.set(name, 30);
+      localParts.push(local, data);
+      const central = new Uint8Array(46 + name.length);
+      const cv = new DataView(central.buffer);
+      cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true); cv.setUint16(10, 0, true); cv.setUint32(16, crc, true);
+      cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true);
+      cv.setUint16(28, name.length, true); cv.setUint32(42, offset, true); central.set(name, 46);
+      centralParts.push(central);
+      offset += local.length + data.length;
+    }
+    const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+    const endRecord = new Uint8Array(22);
+    const ev = new DataView(endRecord.buffer);
+    ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+    ev.setUint32(12, centralSize, true); ev.setUint32(16, offset, true);
+    const all = new Uint8Array(offset + centralSize + endRecord.length);
+    let cursor = 0;
+    for (const part of [...localParts, ...centralParts, endRecord]) { all.set(part, cursor); cursor += part.length; }
+    return new Blob([all.buffer], { type: 'application/zip' });
+  };
+
+  const downloadBlob = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+
+  const exportIconPngs = async () => {
+    if (!selectedIcons.length) { onTriggerSnackbar('Select at least one icon first'); return; }
+    try {
+      for (const name of selectedIcons) {
+        downloadBlob(await renderIconPng(name), name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.png');
+        await new Promise(resolve => window.setTimeout(resolve, 250));
+      }
+      onTriggerSnackbar(selectedIcons.length + ' PNG icon files exported');
+    } catch (error) {
+      onTriggerSnackbar(error instanceof Error ? error.message : 'Icon export failed');
+    }
+  };
+
+  const exportThemeParkBundle = async () => {
+    if (!selectedIcons.length) { onTriggerSnackbar('Select at least one icon first'); return; }
+    try {
+      const files: Array<{ name: string; data: Uint8Array }> = [];
+      for (const name of selectedIcons) {
+        const blob = await renderIconPng(name);
+        files.push({ name: 'icons/' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.png', data: new Uint8Array(await blob.arrayBuffer()) });
+      }
+      const instructions = [
+        '# Mat-Comp-3 Theme Park Icon Handoff',
+        '',
+        'This ZIP contains custom PNG icon images and a manifest. It is not a native Samsung Theme Park project or one-tap import package.',
+        '',
+        '## Apply on a Samsung Galaxy phone',
+        '1. Extract this ZIP so the PNG files are visible in your phone Gallery or file picker.',
+        '2. Open Samsung Good Lock and launch Theme Park.',
+        '3. Open Icon, then create a new icon pack.',
+        '4. Open the more/options menu and choose Change icons.',
+        '5. Select an app, choose the image/gallery option, and select the matching PNG from the icons folder.',
+        '6. Repeat for each app you want to customize, then save the icon pack and apply it.',
+        '',
+        'The exported names are design concepts, not Android package IDs. You choose which installed app receives each image.',
+        'Some Samsung system/app icons may have version-specific limitations. Check the result on-device before relying on it.',
+      ].join('\n');
+      const manifest = {
+        format: 'mat-comp-3-theme-park-handoff',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        compatibility: 'PNG handoff assets for manual assignment in Samsung Theme Park; not a native Theme Park package.',
+        iconSize: '256x256',
+        shape: iconShape,
+        background: iconBackground,
+        icons: selectedIcons.map(name => ({ name, file: 'icons/' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.png' })),
+      };
+      const encoder = new TextEncoder();
+      files.push({ name: 'manifest.json', data: encoder.encode(JSON.stringify(manifest, null, 2)) });
+      files.push({ name: 'README-Theme-Park.txt', data: encoder.encode(instructions) });
+      downloadBlob(createZip(files), 'Mat-Comp-3-Theme-Park-Icon-Pack.zip');
+      onTriggerSnackbar('Theme Park handoff ZIP exported with ' + selectedIcons.length + ' icons');
+    } catch (error) {
+      onTriggerSnackbar(error instanceof Error ? error.message : 'Theme Park bundle export failed');
+    }
   };
 
   const panel = 'rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900';
@@ -315,7 +411,7 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
       </section>}
 
       {tab === 'icons' && <section className={panel + ' p-5 space-y-4'}>
-        <h2 className="text-lg font-bold">Icon Pack Studio</h2><p className={muted}>Choose from 36 icon concepts and customize the pack's shape and background. Export currently includes icon names and styling settings, not installable artwork.</p>
+        <h2 className="text-lg font-bold">Icon Pack Studio</h2><p className={muted}>Choose from 36 icon concepts, customize their shape and background, and export real PNG artwork or a Theme Park handoff ZIP.</p>
         <div className="flex flex-wrap items-center gap-3 rounded-xl p-3" style={{background:scheme.surfaceVariant}}>
           <label className="text-sm font-medium">Icon shape <select value={iconShape} onChange={e=>setIconShape(e.target.value as typeof iconShape)} className="ml-2 rounded-lg border bg-transparent p-2"><option value="squircle">Squircle</option><option value="rounded">Rounded square</option><option value="circle">Circle</option></select></label>
           <label className="text-sm font-medium">Icon background <input type="color" value={iconBackground} onChange={e=>setIconBackground(e.target.value)} className="ml-2 h-9 w-12 align-middle"/></label>
@@ -324,7 +420,8 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
         </div>
         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">{ICONS.map(name=>{const Icon=ICON_COMPONENTS[name] || Shapes;return <button key={name} data-icon-name={name} onClick={()=>setSelectedIcons(current=>current.includes(name)?current.filter(x=>x!==name):[...current,name])} className="rounded-xl border p-3 text-center" style={{borderColor:selectedIcons.includes(name)?scheme.primary:undefined,background:selectedIcons.includes(name)?scheme.primaryContainer:undefined}}><div className="mx-auto flex h-11 w-11 items-center justify-center text-white" style={{background:iconBackground,borderRadius:iconShape==='circle'?'9999px':iconShape==='rounded'?'12px':'35%'}}><Icon className="h-5 w-5"/></div><div className="mt-2 text-xs">{name}</div>{selectedIcons.includes(name)&&<Check className="mx-auto mt-1 h-3 w-3"/>}</button>})}</div>
         <div className="flex flex-wrap items-center gap-2">
-          <button onClick={exportIconPngs} className={button + ' text-white'} style={{background:scheme.primary}}><Download className="inline w-4 h-4 mr-2"/>Export selected PNG icons</button>
+          <button onClick={exportIconPngs} className={button + ' border border-neutral-300 dark:border-neutral-700'}><Download className="inline w-4 h-4 mr-2"/>Export individual PNGs</button>
+          <button onClick={exportThemeParkBundle} className={button + ' text-white'} style={{background:scheme.primary}}><Download className="inline w-4 h-4 mr-2"/>Export Theme Park ZIP</button>
           <span className={muted + ' text-xs'}>Exports one 256 × 256 transparent-free PNG per selected icon using the chosen shape and background.</span>
         </div>
         <p className={muted + ' text-sm'}>{selectedIcons.length} of {ICONS.length} icons selected.</p>
@@ -344,7 +441,7 @@ export function CustomizationSuiteView({ scheme, seedHex, isDark, onChangeSeedHe
 
       {tab === 'cloud' && <section className={panel + ' p-5 space-y-3'}><h2 className="text-lg font-bold">Cloud Projects</h2><p className={muted}>Cloud sync will be enabled after secure sign-in and private database/storage are configured.</p><div className="rounded-xl p-4" style={{background:scheme.surfaceVariant,color:scheme.onSurface}}><Cloud className="mb-2 h-5 w-5"/>For now, use Export Center to back up your project file locally. Cloud accounts and cross-device sync are not active yet.</div></section>}
 
-      {tab === 'export' && <section className={panel + ' p-5 space-y-4'}><h2 className="text-lg font-bold">Export Center</h2><p className={muted}>Download a portable project manifest. Samsung Theme Park installation still requires its supported on-device workflow.</p><div className="flex flex-wrap gap-2"><button onClick={()=>downloadJson('mat-comp-3-project.json',exportBundle)} className={button+' text-white'} style={{background:scheme.primary}}><Download className="inline w-4 h-4 mr-2"/>Download project JSON</button><button onClick={()=>{navigator.clipboard?.writeText(JSON.stringify(exportBundle,null,2));setNotice('Project JSON copied.')}} className={button+' border border-neutral-300 dark:border-neutral-700'}><Copy className="inline w-4 h-4 mr-2"/>Copy manifest</button></div>{notice&&<p className="text-sm" style={{color:scheme.primary}}>{notice}</p>}<div className="rounded-xl p-4" style={{background:scheme.surfaceVariant,color:scheme.onSurface}}><div className="font-semibold">Samsung Theme Park handoff</div><ol className="mt-2 list-decimal pl-5 text-sm space-y-1"><li>Export this project manifest and its assets.</li><li>Open Theme Park / Good Lock on your Galaxy device.</li><li>Recreate or import only the elements supported by the installed Theme Park version.</li><li>Apply and verify the theme on-device.</li></ol></div><pre className="max-h-48 overflow-auto rounded-xl bg-neutral-950 p-3 text-xs text-green-300">{JSON.stringify(exportBundle,null,2)}</pre></section>}
+      {tab === 'export' && <section className={panel + ' p-5 space-y-4'}><h2 className="text-lg font-bold">Export Center</h2><p className={muted}>Download the project manifest or a Theme Park handoff ZIP containing the selected PNG icons, manifest, and on-device instructions.</p><div className="flex flex-wrap gap-2"><button onClick={()=>downloadJson('mat-comp-3-project.json',exportBundle)} className={button+' border border-neutral-300 dark:border-neutral-700'}><Download className="inline w-4 h-4 mr-2"/>Download project JSON</button><button onClick={exportThemeParkBundle} className={button+' text-white'} style={{background:scheme.primary}}><Download className="inline w-4 h-4 mr-2"/>Download Theme Park ZIP</button><button onClick={()=>{navigator.clipboard?.writeText(JSON.stringify(exportBundle,null,2));setNotice('Project JSON copied.')}} className={button+' border border-neutral-300 dark:border-neutral-700'}><Copy className="inline w-4 h-4 mr-2"/>Copy manifest</button></div>{notice&&<p className="text-sm" style={{color:scheme.primary}}>{notice}</p>}<div className="rounded-xl p-4" style={{background:scheme.surfaceVariant,color:scheme.onSurface}}><div className="font-semibold">Samsung Theme Park handoff</div><p className="mt-1 text-sm">The ZIP contains one PNG per selected icon, a manifest, and a README. Theme Park requires manual app-to-image assignment; the ZIP is not a native Samsung package.</p><ol className="mt-2 list-decimal pl-5 text-sm space-y-1"><li>Extract the ZIP on your Galaxy phone.</li><li>Open Good Lock → Theme Park → Icon → Create new.</li><li>Open More → Change icons, choose an app, then select its PNG from Gallery.</li><li>Repeat as needed, save the icon pack, and apply it.</li></ol></div><pre className="max-h-48 overflow-auto rounded-xl bg-neutral-950 p-3 text-xs text-green-300">{JSON.stringify(exportBundle,null,2)}</pre></section>}
     </div>
   );
 }
